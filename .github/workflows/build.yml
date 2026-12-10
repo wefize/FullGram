@@ -69,6 +69,30 @@ jobs:
           submodules: 'recursive'
           fetch-depth: '1'
 
+      - name: Restore pinned dependencies for ZIP imports
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r mode revision path; do
+            if [[ -z "$(git ls-files --stage -- "$path")" ]]; then
+              git update-index --add --cacheinfo "$mode,$revision,$path"
+            fi
+          done <<'FULLGRAM_PINS'
+          160000 872de7149cfbcaaf854c7867e98b6d4798ba0d27 build-system/bazel-rules/apple_support
+          160000 485016eb5b0948cc17307064e7977a6d68e94046 build-system/bazel-rules/rules_apple
+          160000 dd10a2497a691237eb9716586acee1a9c4fe3e59 build-system/bazel-rules/rules_swift
+          160000 f6a54168d19f917d0630e7d4efa8f2f9fa0ddc36 build-system/bazel-rules/rules_xcodeproj
+          160000 c1de0882de9013df246252129b95430f48b20eec submodules/TgVoipWebrtc/tgcalls
+          160000 92df98dc209bc39b1e567ec74a8c86a0af5239de submodules/tlottie/tlottie
+          160000 330e20672e85f9de1678dccd6957845898ef57a1 third-party/dav1d/dav1d
+          160000 e7bfd8b6c230a6824e7fd1efa2378a7322986128 third-party/libvpx/libvpx
+          160000 da4b2170210aab0430c4ff18c032991f3030cf45 third-party/mtproto-engine
+          160000 e894536b2f46caad93f997448d2daff9431b19dd third-party/td/td
+          160000 e59e0d89d7ee90c388bf36e3334c5b276f396697 third-party/wallet-engine/wallet-engine
+          160000 590a8b23dd8ee1b747217645f300cb2a8bb26f30 third-party/webrtc/webrtc
+          FULLGRAM_PINS
+          git submodule update --init --recursive --jobs 4
+
       - name: Fetch root commit history for build number
         run: |
           set -euo pipefail
