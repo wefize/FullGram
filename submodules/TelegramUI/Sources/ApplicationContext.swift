@@ -329,7 +329,7 @@ final class AuthorizedApplicationContext {
                 return
             }
 
-            if UIApplication.shared.applicationState == .background && FullGramExtras.shared.backgroundMessageAlerts {
+            if UIApplication.shared.applicationState != .active && FullGramExtras.shared.backgroundMessageAlerts {
                 for (messages, _, notify, _) in messageList where notify {
                     guard let message = messages.first, message.flags.contains(.Incoming),
                           message.forwardInfo?.flags.contains(.isImported) != true else { continue }

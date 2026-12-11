@@ -164,6 +164,24 @@ private enum AddedAccountsResult {
 
 private var testHasInstance = false
 
+// A release IPA can be re-signed with a development provisioning profile.
+private let fullGramSandboxPushEnvironment: Bool = {
+    if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+       let data = try? Data(contentsOf: url),
+       let start = data.range(of: Data("<plist".utf8)),
+       let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
+       let profile = (try? PropertyListSerialization.propertyList(from: data.subdata(in: start.lowerBound..<end.upperBound), options: [], format: nil)) as? [String: Any],
+       let entitlements = profile["Entitlements"] as? [String: Any],
+       let environment = entitlements["aps-environment"] as? String {
+        return environment == "development"
+    }
+    #if DEBUG
+    return true
+    #else
+    return false
+    #endif
+}()
+
 public final class SharedAccountContextImpl: SharedAccountContext {
     public let mainWindow: Window1?
     public let applicationBindings: TelegramApplicationBindings
@@ -363,12 +381,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
             guard let data else {
                 return nil
             }
-            let sandbox: Bool
-            #if DEBUG
-            sandbox = true
-            #else
-            sandbox = false
-            #endif
+            let sandbox = fullGramSandboxPushEnvironment
             return AuthorizationCodePushNotificationConfiguration(
                 token: hexString(data),
                 isSandbox: sandbox
@@ -1893,12 +1906,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     }
     
     public func updateNotificationTokensRegistration() {
-        let sandbox: Bool
-        #if DEBUG
-        sandbox = true
-        #else
-        sandbox = false
-        #endif
+        let sandbox = fullGramSandboxPushEnvironment
         
         let settings = self.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.inAppNotificationSettings])
         |> map { sharedData -> (allAccounts: Bool, includeMuted: Bool) in

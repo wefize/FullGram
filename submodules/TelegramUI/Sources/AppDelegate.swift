@@ -3517,10 +3517,17 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
         let _ = (accountIdFromNotification(notification, sharedContext: self.sharedContextPromise.get())
         |> deliverOnMainQueue).start(next: { accountId in
-            if let context = self.contextValue {
-                if let accountId = accountId, context.context.account.id != accountId || notification.request.content.userInfo["url"] != nil {
-                    completionHandler([.banner, .list])
+            if notification.request.identifier.hasPrefix("local_") {
+                var options: UNNotificationPresentationOptions = [.banner, .list]
+                if notification.request.content.sound != nil {
+                    options.insert(.sound)
                 }
+                completionHandler(options)
+            } else if let context = self.contextValue, let accountId,
+                      context.context.account.id != accountId || notification.request.content.userInfo["url"] != nil {
+                completionHandler([.banner, .list])
+            } else {
+                completionHandler([])
             }
         })
     }
