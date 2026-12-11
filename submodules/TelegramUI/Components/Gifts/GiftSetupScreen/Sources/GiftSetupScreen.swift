@@ -506,8 +506,8 @@ private final class GiftSetupScreenComponent: Component {
             let real = component.context.starsContext?.currentState?.balance
             let availableInTelegram = gift.availability?.remains != 0 && (design == nil || gift.upgradeStars != nil)
             let canUseTelegram = availableInTelegram && (real.map { $0 >= StarsAmount(value: cost, nanos: 0) } ?? false)
-            let sendLocal = { [weak self] in
-                guard let self, !self.inProgress else { return }
+            let sendLocal = { [weak self, weak screen] in
+                guard let self, let screen, !self.inProgress else { return }
                 var item = design ?? FullGramGrantedNFT(id: UUID().uuidString, giftId: String(gift.id),
                     title: gift.title ?? "Подарок", modelName: "", backdropName: "", patternName: "",
                     number: upgrade ? Int32.random(in: 1...999999) : 0)
