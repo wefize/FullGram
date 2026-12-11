@@ -143,7 +143,7 @@ private func fullGramApplyCustomization(_ theme: PresentationTheme) -> Presentat
     let hideSeparators = FullGramExtras.shared.hideListSeparators
     if listBackground != nil || chatTitle != nil || hideSeparators {
         let list = result.list.withUpdated(blocksBackgroundColor: listBackground, plainBackgroundColor: listBackground, itemBlocksSeparatorColor: hideSeparators ? .clear : nil, itemPlainSeparatorColor: hideSeparators ? .clear : nil)
-        let chatList = result.chatList.withUpdated(backgroundColor: listBackground, titleColor: chatTitle)
+        let chatList = result.chatList.withUpdated(backgroundColor: listBackground, itemSeparatorColor: hideSeparators ? .clear : nil, titleColor: chatTitle)
         result = PresentationTheme(name: result.name, index: result.index, referenceTheme: result.referenceTheme, overallDarkAppearance: result.overallDarkAppearance, intro: result.intro, passcode: result.passcode, rootController: result.rootController, list: list, chatList: chatList, chat: result.chat, actionSheet: result.actionSheet, contextMenu: result.contextMenu, inAppNotification: result.inAppNotification, chart: result.chart, preview: result.preview)
     }
     return result

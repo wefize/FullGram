@@ -240,6 +240,32 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     @objc var window: UIWindow?
     var nativeWindow: (UIWindow & WindowHost)?
     var mainWindow: Window1!
+    private let oledKeyboardBacking = UIView()
+    private weak var oledKeyboardWindow: UIWindow?
+    private var previousKeyboardStyle: UIUserInterfaceStyle = .unspecified
+
+    @objc private func updateOledKeyboard(_ notification: Notification) {
+        let window = self.statusBarHost?.keyboardWindow
+        if let previous = self.oledKeyboardWindow, previous !== window || !FullGramExtras.shared.oledKeyboard {
+            previous.overrideUserInterfaceStyle = self.previousKeyboardStyle
+            self.oledKeyboardWindow = nil
+            self.oledKeyboardBacking.removeFromSuperview()
+        }
+        guard FullGramExtras.shared.oledKeyboard, let window, let host = self.statusBarHost?.keyboardView else { return }
+        if self.oledKeyboardWindow !== window {
+            self.previousKeyboardStyle = window.overrideUserInterfaceStyle
+            self.oledKeyboardWindow = window
+            window.overrideUserInterfaceStyle = .dark
+        }
+        if self.oledKeyboardBacking.superview !== host {
+            self.oledKeyboardBacking.backgroundColor = .black
+            self.oledKeyboardBacking.isUserInteractionEnabled = false
+            self.oledKeyboardBacking.frame = host.bounds
+            self.oledKeyboardBacking.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            host.insertSubview(self.oledKeyboardBacking, at: 0)
+        }
+    }
+
     private var statusBarHost: ApplicationStatusBarHost?
     private var dataImportSplash: LegacyDataImportSplash?
     private var memoryUsageOverlayView: UILabel?
@@ -435,6 +461,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let (window, hostView) = nativeWindowHostView()
         let statusBarHost = ApplicationStatusBarHost(scene: window.windowScene)
         self.statusBarHost = statusBarHost
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardWillChangeFrameNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(updateOledKeyboard(_:)), name: name, object: nil)
+        }
         self.mainWindow = Window1(hostView: hostView, statusBarHost: statusBarHost)
         FullGramAnimationSpeed.applyAtLaunch()
         if let traitCollection = window.rootViewController?.traitCollection {
@@ -3458,7 +3487,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                         }
                     })
                 default:
-                    break
+                    completion(false)
             }
         })
     }

@@ -1947,6 +1947,11 @@ public final class FullGramExtras: @unchecked Sendable {
 
     // MARK: - Оформление → Дизайн / Темы / Иконки (2.2, 2.3, 2.4)
 
+    public var oledKeyboard: Bool {
+        get { bool("oledKeyboard", default: oledMode) }
+        set { setBool("oledKeyboard", newValue) }
+    }
+
     public var hideListSeparators: Bool {
         get { bool("hideListSeparators", default: false) }
         set { setBool("hideListSeparators", newValue) }

@@ -1240,7 +1240,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         var textColor: UIColor = .black
         var tintColor: UIColor = .blue
         var baseFontSize: CGFloat = 17.0
-        richTextInputNode.inputView.overrideUserInterfaceStyle = FullGramExtras.shared.oledMode ? .dark : .unspecified
+        richTextInputNode.inputView.overrideUserInterfaceStyle = FullGramExtras.shared.oledKeyboard ? .dark : .unspecified
         var keyboardAppearance: UIKeyboardAppearance = UIKeyboardAppearance.default
         if let context = self.context, let presentationInterfaceState = self.presentationInterfaceState {
             richTextInputNode.inputTheme = makeTextInputTheme(context: context, interfaceState: presentationInterfaceState)
@@ -1249,7 +1249,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             textColor = presentationInterfaceState.theme.chat.inputPanel.inputTextColor
             tintColor = presentationInterfaceState.theme.list.itemAccentColor
             baseFontSize = chatTextInputBaseFontSize(for: presentationInterfaceState.fontSize)
-            keyboardAppearance = presentationInterfaceState.theme.rootController.keyboardColor.keyboardAppearance
+            keyboardAppearance = FullGramExtras.shared.oledKeyboard ? .dark : presentationInterfaceState.theme.rootController.keyboardColor.keyboardAppearance
         }
         
         let paragraphStyle = NSMutableParagraphStyle()
@@ -2205,8 +2205,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     richTextInputNode.applyRichTextTheme(self.makeRichTextThemeColors(interfaceState.theme))
                 }
 
-                self.richTextInputNode?.inputView.overrideUserInterfaceStyle = FullGramExtras.shared.oledMode ? .dark : .unspecified
-                let keyboardAppearance = interfaceState.theme.rootController.keyboardColor.keyboardAppearance
+                self.richTextInputNode?.inputView.overrideUserInterfaceStyle = FullGramExtras.shared.oledKeyboard ? .dark : .unspecified
+                let keyboardAppearance: UIKeyboardAppearance = FullGramExtras.shared.oledKeyboard ? .dark : interfaceState.theme.rootController.keyboardColor.keyboardAppearance
                 if let richTextInputNode = self.richTextInputNode, richTextInputNode.keyboardAppearance != keyboardAppearance {
                     if richTextInputNode.isInputFirstResponder && richTextInputNode.isCurrentlyEmoji() {
                         richTextInputNode.initialPrimaryLanguage = "emoji"

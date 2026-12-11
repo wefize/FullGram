@@ -2863,7 +2863,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         let keyboardHeight = layout.inputHeight ?? 0.0
         if case .text = self.chatPresentationInterfaceState.inputMode, inputNodeForState == nil,
-           keyboardHeight > 0, FullGramExtras.shared.oledMode {
+           keyboardHeight > 0, FullGramExtras.shared.oledKeyboard {
             self.amoledKeyboardBackdrop.isHidden = false
             transition.updateFrame(node: self.amoledKeyboardBackdrop, frame: CGRect(x: 0, y: layout.size.height - keyboardHeight, width: layout.size.width, height: keyboardHeight))
         } else {

@@ -1293,6 +1293,15 @@ func fullGramActivityAndTracesController(context: AccountContext) -> ViewControl
             switch opt {
             case .backgroundMessageAlerts:
                 FullGramExtras.shared.backgroundMessageAlerts = value
+                if value {
+                    context.sharedContext.applicationBindings.registerForNotifications { granted in
+                        if !granted {
+                            DispatchQueue.main.async {
+                                context.sharedContext.applicationBindings.openSettings()
+                            }
+                        }
+                    }
+                }
             case .alwaysOnline:
                 FullGramExtras.shared.alwaysOnline = value
             case .confirmCalls:

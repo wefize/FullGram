@@ -90,24 +90,10 @@ public struct PresentationChatBubbleCorners: Equatable, Hashable {
     }
 }
 
-private let fullGramOledLock = NSLock()
-private var fullGramOledThemes: [UInt32: PresentationTheme] = [:]
-
-private func fullGramOledTheme(from theme: PresentationTheme) -> PresentationTheme {
-    let accent = theme.list.itemAccentColor.rgb
-    fullGramOledLock.lock()
-    defer { fullGramOledLock.unlock() }
-    if let cached = fullGramOledThemes[accent] {
-        return cached
-    }
-    if fullGramOledThemes.values.contains(where: { $0 === theme }) {
-        return theme
-    }
+private let fullGramOledTheme: PresentationTheme = {
     let base = makeDefaultDarkPresentationTheme(preview: false, amoled: true)
-    let oled = customizeDefaultDarkPresentationTheme(theme: base, editing: true, title: nil, accentColor: UIColor(rgb: accent), backgroundColors: [], bubbleColors: [0x3a3a3c, 0x3a3a3c], animateBubbleColors: false, wallpaper: .color(0x000000))
-    fullGramOledThemes[accent] = oled
-    return oled
-}
+    return customizeDefaultDarkPresentationTheme(theme: base, editing: true, title: nil, accentColor: UIColor(rgb: 0x9736F7), backgroundColors: [], bubbleColors: [0x9B4DFF, 0x7C30D8], animateBubbleColors: false, wallpaper: .color(0x000000))
+}()
 
 public final class PresentationData: Equatable {
     public let strings: PresentationStrings
@@ -126,7 +112,7 @@ public final class PresentationData: Equatable {
     public init(strings: PresentationStrings, theme: PresentationTheme, autoNightModeTriggered: Bool, chatWallpaper: TelegramWallpaper, chatFontSize: PresentationFontSize, chatBubbleCorners: PresentationChatBubbleCorners, listsFontSize: PresentationFontSize, dateTimeFormat: PresentationDateTimeFormat, nameDisplayOrder: PresentationPersonNameOrder, nameSortOrder: PresentationPersonNameOrder, reduceMotion: Bool, largeEmoji: Bool) {
         self.strings = strings
         let oledOn = FullGramExtras.shared.oledMode
-        self.theme = fullGramCustomizedTheme(oledOn ? fullGramOledTheme(from: theme) : theme)
+        self.theme = fullGramCustomizedTheme(oledOn ? fullGramOledTheme : theme)
         self.autoNightModeTriggered = autoNightModeTriggered
         self.chatWallpaper = oledOn ? .color(0x000000) : (fullGramCustomWallpaper() ?? chatWallpaper)
         self.chatFontSize = chatFontSize
@@ -766,7 +752,7 @@ private func fullGramThemeUpdates() -> Signal<Void, NoError> {
             subscriber.putNext(Void())
         }
         let obs2 = NotificationCenter.default.addObserver(forName: FullGramExtras.didChangeNotification, object: nil, queue: .main) { notification in
-            guard let key = notification.object as? String, ["oledMode", "hideListSeparators"].contains(key) else { return }
+            guard let key = notification.object as? String, ["oledMode", "hideListSeparators", "oledKeyboard"].contains(key) else { return }
             subscriber.putNext(Void())
         }
         subscriber.putNext(Void())
