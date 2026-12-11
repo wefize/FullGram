@@ -469,6 +469,7 @@ private final class FullGramThemePreviewItemNode: ListViewItemNode {
 }
 
 private struct FullGramThemesArguments {
+    let openSnowfall: () -> Void
     let toggleOled: (Bool) -> Void
     let applyPreset: (FullGramThemeColors.Preset) -> Void
     let pickColor: (FullGramThemeColors.Slot) -> Void
@@ -477,6 +478,7 @@ private struct FullGramThemesArguments {
 
 private enum FullGramThemesEntry: ItemListNodeEntry {
     case oledToggle(Bool)
+    case snowfall
     case keyboardToggle(Bool)
     case hideSeparators(Bool)
     case oledInfo(String)
@@ -489,7 +491,7 @@ private enum FullGramThemesEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .oledToggle, .keyboardToggle, .hideSeparators, .oledInfo: return 0
+        case .snowfall, .oledToggle, .keyboardToggle, .hideSeparators, .oledInfo: return 0
         case .preview: return 1
         case .presetsHeader, .preset: return 2
         case .customHeader, .colorSlot, .resetAction: return 3
@@ -500,6 +502,7 @@ private enum FullGramThemesEntry: ItemListNodeEntry {
         switch self {
         case .oledToggle: return 0
         case .hideSeparators: return 1
+        case .snowfall: return 4
         case .keyboardToggle: return 2
         case .oledInfo: return 3
         case .preview: return 10
@@ -514,6 +517,7 @@ private enum FullGramThemesEntry: ItemListNodeEntry {
     static func ==(lhs: FullGramThemesEntry, rhs: FullGramThemesEntry) -> Bool {
         switch (lhs, rhs) {
         case let (.oledToggle(a), .oledToggle(b)): return a == b
+        case (.snowfall, .snowfall): return true
         case let (.keyboardToggle(a), .keyboardToggle(b)): return a == b
         case let (.hideSeparators(a), .hideSeparators(b)): return a == b
         case let (.oledInfo(a), .oledInfo(b)): return a == b
@@ -544,6 +548,8 @@ private enum FullGramThemesEntry: ItemListNodeEntry {
                 style: .blocks,
                 updated: args.toggleOled
             )
+        case .snowfall:
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Снегопад", label: "", sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: args.openSnowfall)
         case let .keyboardToggle(value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "AMOLED-клавиатура", value: value, sectionId: self.section, style: .blocks, updated: { FullGramExtras.shared.oledKeyboard = $0 })
         case let .hideSeparators(value):
@@ -640,6 +646,14 @@ func fullGramThemesController(context: AccountContext) -> ViewController {
     }
 
     let args = FullGramThemesArguments(
+        openSnowfall: {
+            let settings = FullGramSnowfallSettingsController(style: .insetGrouped)
+            let nav = UINavigationController(rootViewController: settings)
+            let theme = context.sharedContext.currentPresentationData.with { $0.theme }
+            nav.view.tintColor = theme.list.itemAccentColor
+            nav.overrideUserInterfaceStyle = theme.overallDarkAppearance ? .dark : .light
+            presentNativeImpl?(nav)
+        },
         toggleOled: { value in
             FullGramExtras.shared.oledMode = value
         },
@@ -702,6 +716,7 @@ func fullGramThemesController(context: AccountContext) -> ViewController {
             .keyboardToggle(FullGramExtras.shared.oledKeyboard),
             .hideSeparators(FullGramExtras.shared.hideListSeparators),
             .oledInfo("Чёрный фон чатов и затемнённый поиск."),
+            .snowfall,
             .preview(presentationData.theme, FullGramThemeColors.revision),
             .presetsHeader("ТЕМЫ")
         ]

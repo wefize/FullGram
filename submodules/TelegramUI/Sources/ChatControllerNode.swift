@@ -218,6 +218,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     let wrappingNode: SpaceWarpNode
     let contentContainerNode: ChatNodeContainer
     let contentDimNode: ASDisplayNode
+    private let snowfall = FullGramSnowfallView(inChat: true)
     let backgroundNode: WallpaperBackgroundNode
     var historyNode: ChatHistoryListNodeImpl
     var blurredHistoryNode: ASImageNode?
@@ -933,6 +934,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         // UIKit's own order here until the chat screen gets its own VoiceOver pass.
         self.contentContainerNode.accessibilityUsesViewElements = true
         self.contentContainerNode.contentNode.addSubnode(self.backgroundNode)
+        self.snowfall.frame = self.backgroundNode.view.bounds
+        self.backgroundNode.view.addSubview(self.snowfall)
         self.contentContainerNode.contentNode.addSubnode(self.historyNodeContainer)
         
         self.contentContainerNode.contentNode.addSubnode(self.messageTransitionNode)

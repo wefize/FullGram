@@ -1197,6 +1197,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     
     private var tapRecognizer: UITapGestureRecognizer?
     var navigationBar: NavigationBar?
+    private let snowfall = FullGramSnowfallView(inChat: false)
     let navigationBarView = ComponentView<Empty>()
     private var fullGramClassicTabs: ChatListFilterTabContainerNode?
     private var fullGramClassicTabsLayout: (width: CGFloat, sideInset: CGFloat)?
@@ -1843,6 +1844,11 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
             }
             transition.setFrame(view: navigationBarComponentView, frame: CGRect(origin: CGPoint(), size: navigationBarSize))
             
+            if self.snowfall.superview !== navigationBarComponentView {
+                self.snowfall.frame = navigationBarComponentView.bounds
+                navigationBarComponentView.addSubview(self.snowfall)
+            }
+            self.snowfall.frame = CGRect(origin: .zero, size: navigationBarSize)
             return (navigationBarSize.height, 0.0)
         } else {
             return (0.0, 0.0)
