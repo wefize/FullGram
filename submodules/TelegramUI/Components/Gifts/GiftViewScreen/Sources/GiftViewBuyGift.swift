@@ -78,6 +78,17 @@ public func buyStarGiftImpl(
                 switch error {
                 case .serverProvided:
                     return
+                case let .starGiftResellTooEarly(remaining):
+                    let timestamp = Int32(Date().timeIntervalSince1970) + remaining
+                    let date = stringForFullDate(timestamp: timestamp, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat)
+                    let alertController = textAlertController(
+                        context: context,
+                        title: presentationData.strings.Gift_Buy_ErrorTooEarly_Title,
+                        text: presentationData.strings.Gift_Buy_ErrorTooEarly_Text(date).string,
+                        actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})],
+                        parseMarkdown: true
+                    )
+                    controller.present(alertController, in: .window(.root))
                 case let .priceChanged(newPrice):
                     let errorTitle = presentationData.strings.Gift_Buy_ErrorPriceChanged_Title
                     let originalPriceString: String

@@ -452,10 +452,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         
         var giftVariantsDisposable = MetaDisposable()
         
-        var buyForm: BotPaymentForm?
-        var buyFormDisposable: Disposable?
         var buyDisposable: Disposable?
-        var resellTooEarlyTimestamp: Int32?
         
         var inWearPreview = false
         var pendingWear = false
@@ -534,34 +531,6 @@ private final class GiftViewSheetContent: CombinedComponent {
                             peerIds.append(recipientPeerId)
                             break
                         }
-                    }
-                    
-                    var isOwn = false
-                    var ownerPeerId: EnginePeer.Id?
-                    if case let .peerId(peerId) = gift.owner {
-                        ownerPeerId = peerId
-                    }
-                    if arguments.incoming || ownerPeerId == context.account.peerId {
-                        isOwn = true
-                    }
-                    
-                    if let _ = arguments.resellAmounts, !isOwn {
-                        self.buyFormDisposable = (context.engine.payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: context.account.peerId, ton: gift.resellForTonOnly, hideName: true, text: nil, entities: nil), themeParams: nil)
-                        |> deliverOnMainQueue).start(next: { [weak self] paymentForm in
-                            guard let self else {
-                                return
-                            }
-                            self.buyForm = paymentForm
-                            self.updated()
-                        }, error: { [weak self] error in
-                            guard let self else {
-                                return
-                            }
-                            if case let .starGiftResellTooEarly(remaining) = error {
-                                let currentTime = Int32(CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970)
-                                self.resellTooEarlyTimestamp = currentTime + remaining
-                            }
-                        })
                     }
                     
                     if self.testUpgradeAnimation {
@@ -708,7 +677,6 @@ private final class GiftViewSheetContent: CombinedComponent {
             self.upgradePreviewTimer?.invalidate()
             self.upgradeFormDisposable?.dispose()
             self.upgradeDisposable?.dispose()
-            self.buyFormDisposable?.dispose()
             self.buyDisposable?.dispose()
             self.levelsDisposable.dispose()
             self.starsTopUpOptionsDisposable?.dispose()
@@ -2527,33 +2495,6 @@ private final class GiftViewSheetContent: CombinedComponent {
             let context = self.context
             let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
             let giftTitle = "\(uniqueGift.title) #\(formatCollectibleNumber(uniqueGift.number, dateTimeFormat: presentationData.dateTimeFormat))"
-            
-            if let resellTooEarlyTimestamp = self.resellTooEarlyTimestamp {
-                let dateString = stringForFullDate(timestamp: resellTooEarlyTimestamp, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat)
-                let alertController = textAlertController(
-                    context: context,
-                    title: presentationData.strings.Gift_Buy_ErrorTooEarly_Title,
-                    text: presentationData.strings.Gift_Buy_ErrorTooEarly_Text(dateString).string,
-                    actions: [
-                        TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})
-                    ],
-                    parseMarkdown: true
-                )
-                controller.present(alertController, in: .window(.root))
-                return
-            }
-            
-            guard let _ = self.buyForm else {
-                let alertController = textAlertController(
-                    context: context,
-                    title: nil,
-                    text: presentationData.strings.Gift_Buy_ErrorUnknown,
-                    actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})],
-                    parseMarkdown: true
-                )
-                controller.present(alertController, in: .window(.root))
-                return
-            }
             
             let recipientPeerId = self.recipientPeerId ?? self.context.account.peerId
             buyStarGiftImpl(
