@@ -334,7 +334,7 @@ final class AuthorizedApplicationContext {
                     guard let message = messages.first, message.flags.contains(.Incoming),
                           message.forwardInfo?.flags.contains(.isImported) != true else { continue }
                     let id = message.id
-                    let accountId = context.account.id.rawValue
+                    let accountId = context.account.id.int64
                     let content = UNMutableNotificationContent()
                     content.body = context.sharedContext.currentPresentationData.with { $0.strings.Compose_NewMessage }
                     if !message.attributes.contains(where: { ($0 as? NotificationInfoMessageAttribute)?.flags.contains(.muted) == true }) {
