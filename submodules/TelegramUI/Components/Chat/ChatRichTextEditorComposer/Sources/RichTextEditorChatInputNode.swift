@@ -1057,7 +1057,14 @@ public final class RichTextEditorChatInputNode: ASDisplayNode, ChatRichTextInput
         set { self.editorView.initialInputPrimaryLanguage = newValue }
     }
     public func resetInitialPrimaryLanguage() { self.editorView.resetInputPrimaryLanguage() }
-    public var keyboardAppearance: UIKeyboardAppearance = .default
+    public var keyboardAppearance: UIKeyboardAppearance {
+        get { self.editorView.composerKeyboardAppearance }
+        set {
+            guard self.editorView.composerKeyboardAppearance != newValue else { return }
+            self.editorView.composerKeyboardAppearance = newValue
+            if self.editorView.isEditorFirstResponder { self.editorView.reloadComposerInputViews() }
+        }
+    }
     public var autocorrectionType: UITextAutocorrectionType = .default
     /// The theme accent the panel passes (`theme.list.itemAccentColor`), applied the way the legacy node
     /// applies it: as this node's own `tintColor`, which the editor view and the engine text view inside it

@@ -27,6 +27,11 @@ public extension RichTextEditorView {
     }
 
     /// Reload the editing surface's input views (after changing `customInputView`).
+    var composerKeyboardAppearance: UIKeyboardAppearance {
+        get { self.canvas.keyboardAppearance }
+        set { self.canvas.keyboardAppearance = newValue }
+    }
+
     func reloadComposerInputViews() { self.canvas.reloadInputViews() }
 
     /// The editor's content scroll offset (host maps content-space rects to the visible space).

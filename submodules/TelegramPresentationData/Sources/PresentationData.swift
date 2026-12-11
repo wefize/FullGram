@@ -128,7 +128,7 @@ public final class PresentationData: Equatable {
         let oledOn = FullGramExtras.shared.oledMode
         self.theme = fullGramCustomizedTheme(oledOn ? fullGramOledTheme(from: theme) : theme)
         self.autoNightModeTriggered = autoNightModeTriggered
-        self.chatWallpaper = fullGramCustomWallpaper() ?? (oledOn ? .color(0x000000) : chatWallpaper)
+        self.chatWallpaper = oledOn ? .color(0x000000) : (fullGramCustomWallpaper() ?? chatWallpaper)
         self.chatFontSize = chatFontSize
         self.chatBubbleCorners = chatBubbleCorners
         self.listsFontSize = listsFontSize
@@ -765,7 +765,8 @@ private func fullGramThemeUpdates() -> Signal<Void, NoError> {
         let obs1 = NotificationCenter.default.addObserver(forName: FullGramThemeColors.didChangeNotification, object: nil, queue: .main) { _ in
             subscriber.putNext(Void())
         }
-        let obs2 = NotificationCenter.default.addObserver(forName: FullGramExtras.didChangeNotification, object: "oledMode", queue: .main) { _ in
+        let obs2 = NotificationCenter.default.addObserver(forName: FullGramExtras.didChangeNotification, object: nil, queue: .main) { notification in
+            guard notification.object as? String == "oledMode" else { return }
             subscriber.putNext(Void())
         }
         subscriber.putNext(Void())

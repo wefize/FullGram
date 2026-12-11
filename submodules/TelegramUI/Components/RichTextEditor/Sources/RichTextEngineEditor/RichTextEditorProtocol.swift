@@ -146,6 +146,7 @@ public protocol RichTextEditor: UIView {
     func finalizeComposerMarkedText()
     var inputPrimaryLanguage: String? { get }
     func pasteFromPasteboard()
+    var composerKeyboardAppearance: UIKeyboardAppearance { get set }
     func reloadComposerInputViews()
     func toggleInlineCode()
     func toggleSpoiler()

@@ -61,6 +61,7 @@ func makeBox(for block: Block, mapper: AttributedStringMapper,
 /// this one free of them (spec: "the legacy class must not acquire them"). Members are marked
 /// `final` individually wherever the compiler allows, to keep the devirtualization loss small.
 class DocumentCanvasView: UIView {
+    @objc var keyboardAppearance: UIKeyboardAppearance = .default
     let root = BlockStack()
     final var boxes: [CanvasBlock] { get { root.boxes } set { root.boxes = newValue } }
     final var mapper: AttributedStringMapper

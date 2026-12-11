@@ -138,7 +138,7 @@ private func fullGramApplyCustomization(_ theme: PresentationTheme) -> Presentat
         let chat = result.chat.withUpdated(message: updated)
         result = PresentationTheme(name: result.name, index: result.index, referenceTheme: result.referenceTheme, overallDarkAppearance: result.overallDarkAppearance, intro: result.intro, passcode: result.passcode, rootController: result.rootController, list: result.list, chatList: result.chatList, chat: chat, actionSheet: result.actionSheet, contextMenu: result.contextMenu, inAppNotification: result.inAppNotification, chart: result.chart, preview: result.preview)
     }
-    let listBackground = FullGramThemeColors.color(.listBackground)
+    let listBackground = FullGramExtras.shared.oledMode ? UIColor.black : FullGramThemeColors.color(.listBackground)
     let chatTitle = FullGramThemeColors.color(.chatTitle)
     if listBackground != nil || chatTitle != nil {
         let list = listBackground.map { result.list.withUpdated(blocksBackgroundColor: $0, plainBackgroundColor: $0) } ?? result.list

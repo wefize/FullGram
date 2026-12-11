@@ -412,9 +412,9 @@ public func makeDefaultDarkPresentationTheme(extendingThemeReference: Presentati
 
     let list = PresentationThemeList(
         blocksBackgroundColor: UIColor(rgb: 0x000000),
-        modalBlocksBackgroundColor: UIColor(rgb: 0x1c1c1d),
+        modalBlocksBackgroundColor: amoled ? .black : UIColor(rgb: 0x1c1c1d),
         plainBackgroundColor: UIColor(rgb: 0x000000),
-        modalPlainBackgroundColor: UIColor(rgb: 0x1c1c1d),
+        modalPlainBackgroundColor: amoled ? .black : UIColor(rgb: 0x1c1c1d),
         itemPrimaryTextColor: UIColor(rgb: 0xffffff),
         itemSecondaryTextColor: UIColor(rgb: 0x98989e),
         itemDisabledTextColor: UIColor(rgb: 0x8f8f8f),
@@ -422,8 +422,8 @@ public func makeDefaultDarkPresentationTheme(extendingThemeReference: Presentati
         itemHighlightedColor: UIColor(rgb: 0x28b772),
         itemDestructiveColor: UIColor(rgb: 0xeb5545),
         itemPlaceholderTextColor: UIColor(rgb: 0x4d4d4d),
-        itemBlocksBackgroundColor: UIColor(rgb: 0x1c1c1d),
-        itemModalBlocksBackgroundColor: UIColor(rgb: 0x2c2c2e),
+        itemBlocksBackgroundColor: amoled ? header : UIColor(rgb: 0x1c1c1d),
+        itemModalBlocksBackgroundColor: amoled ? header : UIColor(rgb: 0x2c2c2e),
         itemHighlightedBackgroundColor: UIColor(rgb: 0x313135),
         itemBlocksSeparatorColor: UIColor(rgb: 0x545458, alpha: 0.55),
         itemPlainSeparatorColor: UIColor(rgb: 0x545458, alpha: 0.55),

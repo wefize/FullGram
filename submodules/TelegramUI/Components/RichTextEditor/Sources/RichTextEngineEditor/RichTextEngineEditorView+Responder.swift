@@ -65,6 +65,11 @@ extension RichTextEngineEditorView {
     }
 
     /// Reload the engine's input views (after changing `customInputView`).
+    public var composerKeyboardAppearance: UIKeyboardAppearance {
+        get { engine.keyboardAppearance }
+        set { engine.keyboardAppearance = newValue }
+    }
+
     public func reloadComposerInputViews() { engine.reloadInputViews() }
 
     /// The engine's `inputView` is `UIResponder`'s plain `readonly` property — `IDBlockTextView`

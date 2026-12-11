@@ -258,6 +258,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     let inputPanelContainerNode: ChatInputPanelContainer
     private let inputPanelOverlayNode: SparseNode
     private let inputPanelClippingNode: SparseNode
+    private let amoledKeyboardBackdrop = ASDisplayNode()
     let inputPanelBackgroundNode: NavigationBackgroundNode
     
     private var intrinsicInputPanelBackgroundNodeSize: CGSize?
@@ -961,6 +962,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         self.inputPanelContainerNode.addSubnode(self.inputPanelClippingNode)
         self.inputPanelContainerNode.addSubnode(self.inputPanelOverlayNode)
+        self.amoledKeyboardBackdrop.isUserInteractionEnabled = false
+        self.amoledKeyboardBackdrop.backgroundColor = .black
+        self.amoledKeyboardBackdrop.isHidden = true
+        self.inputPanelClippingNode.addSubnode(self.amoledKeyboardBackdrop)
         self.inputPanelClippingNode.addSubnode(self.inputPanelBackgroundNode)
         
         self.wrappingNode.contentNode.addSubnode(self.messageTransitionNode.overlayContainerNode)
@@ -2856,6 +2861,14 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             isInputExpansionEnabled = true
         }
         
+        let keyboardHeight = layout.inputHeight ?? 0.0
+        if case .text = self.chatPresentationInterfaceState.inputMode, inputNodeForState == nil,
+           keyboardHeight > 0, FullGramExtras.shared.oledMode {
+            self.amoledKeyboardBackdrop.isHidden = false
+            transition.updateFrame(node: self.amoledKeyboardBackdrop, frame: CGRect(x: 0, y: layout.size.height - keyboardHeight, width: layout.size.width, height: keyboardHeight))
+        } else {
+            self.amoledKeyboardBackdrop.isHidden = true
+        }
         let previousInputPanelBackgroundFrame = self.inputPanelBackgroundNode.frame
         transition.updateFrame(node: self.inputPanelContainerNode, frame: CGRect(origin: CGPoint(), size: layout.size))
         self.inputPanelContainerNode.update(size: layout.size, scrollableDistance: max(0.0, maximumInputNodeHeight - layout.standardInputHeight), isExpansionEnabled: isInputExpansionEnabled, transition: transition)
