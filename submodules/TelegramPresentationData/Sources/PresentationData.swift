@@ -766,7 +766,7 @@ private func fullGramThemeUpdates() -> Signal<Void, NoError> {
             subscriber.putNext(Void())
         }
         let obs2 = NotificationCenter.default.addObserver(forName: FullGramExtras.didChangeNotification, object: nil, queue: .main) { notification in
-            guard notification.object as? String == "oledMode" else { return }
+            guard let key = notification.object as? String, ["oledMode", "hideListSeparators"].contains(key) else { return }
             subscriber.putNext(Void())
         }
         subscriber.putNext(Void())

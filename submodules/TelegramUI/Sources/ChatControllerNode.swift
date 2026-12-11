@@ -965,8 +965,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.amoledKeyboardBackdrop.isUserInteractionEnabled = false
         self.amoledKeyboardBackdrop.backgroundColor = .black
         self.amoledKeyboardBackdrop.isHidden = true
-        self.inputPanelClippingNode.addSubnode(self.amoledKeyboardBackdrop)
         self.inputPanelClippingNode.addSubnode(self.inputPanelBackgroundNode)
+        self.inputPanelClippingNode.addSubnode(self.amoledKeyboardBackdrop)
         
         self.wrappingNode.contentNode.addSubnode(self.messageTransitionNode.overlayContainerNode)
 

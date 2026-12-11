@@ -4,7 +4,7 @@ import Display
 import TelegramCore
 
 private let fullGramThemeLock = NSLock()
-private var fullGramCustomThemes: [(input: PresentationTheme, revision: Int, output: PresentationTheme)] = []
+private var fullGramCustomThemes: [(input: PresentationTheme, revision: Int, hiddenSeparators: Bool, output: PresentationTheme)] = []
 
 private func fullGramBubble(_ components: PresentationThemeBubbleColorComponents, fill: UIColor) -> PresentationThemeBubbleColorComponents {
     let isLightFill = fill.lightness > 0.65
@@ -140,8 +140,9 @@ private func fullGramApplyCustomization(_ theme: PresentationTheme) -> Presentat
     }
     let listBackground = FullGramExtras.shared.oledMode ? UIColor.black : FullGramThemeColors.color(.listBackground)
     let chatTitle = FullGramThemeColors.color(.chatTitle)
-    if listBackground != nil || chatTitle != nil {
-        let list = listBackground.map { result.list.withUpdated(blocksBackgroundColor: $0, plainBackgroundColor: $0) } ?? result.list
+    let hideSeparators = FullGramExtras.shared.hideListSeparators
+    if listBackground != nil || chatTitle != nil || hideSeparators {
+        let list = result.list.withUpdated(blocksBackgroundColor: listBackground, plainBackgroundColor: listBackground, itemBlocksSeparatorColor: hideSeparators ? .clear : nil, itemPlainSeparatorColor: hideSeparators ? .clear : nil)
         let chatList = result.chatList.withUpdated(backgroundColor: listBackground, titleColor: chatTitle)
         result = PresentationTheme(name: result.name, index: result.index, referenceTheme: result.referenceTheme, overallDarkAppearance: result.overallDarkAppearance, intro: result.intro, passcode: result.passcode, rootController: result.rootController, list: list, chatList: chatList, chat: result.chat, actionSheet: result.actionSheet, contextMenu: result.contextMenu, inAppNotification: result.inAppNotification, chart: result.chart, preview: result.preview)
     }
@@ -149,17 +150,18 @@ private func fullGramApplyCustomization(_ theme: PresentationTheme) -> Presentat
 }
 
 func fullGramCustomizedTheme(_ theme: PresentationTheme) -> PresentationTheme {
-    guard FullGramThemeColors.hasColors else {
+    let hiddenSeparators = FullGramExtras.shared.hideListSeparators
+    guard FullGramThemeColors.hasColors || hiddenSeparators else {
         return theme
     }
     let revision = FullGramThemeColors.revision
     fullGramThemeLock.lock()
     defer { fullGramThemeLock.unlock() }
-    if let cached = fullGramCustomThemes.first(where: { ($0.input === theme || $0.output === theme) && $0.revision == revision }) {
+    if let cached = fullGramCustomThemes.first(where: { ($0.input === theme || $0.output === theme) && $0.revision == revision && $0.hiddenSeparators == hiddenSeparators }) {
         return cached.output
     }
     let output = fullGramApplyCustomization(theme)
-    fullGramCustomThemes.append((theme, revision, output))
+    fullGramCustomThemes.append((theme, revision, hiddenSeparators, output))
     if fullGramCustomThemes.count > 6 {
         fullGramCustomThemes.removeFirst(fullGramCustomThemes.count - 6)
     }

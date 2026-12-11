@@ -477,6 +477,7 @@ private struct FullGramThemesArguments {
 
 private enum FullGramThemesEntry: ItemListNodeEntry {
     case oledToggle(Bool)
+    case hideSeparators(Bool)
     case oledInfo(String)
     case preview(PresentationTheme, Int)
     case presetsHeader(String)
@@ -487,7 +488,7 @@ private enum FullGramThemesEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .oledToggle, .oledInfo: return 0
+        case .oledToggle, .hideSeparators, .oledInfo: return 0
         case .preview: return 1
         case .presetsHeader, .preset: return 2
         case .customHeader, .colorSlot, .resetAction: return 3
@@ -497,7 +498,8 @@ private enum FullGramThemesEntry: ItemListNodeEntry {
     var stableId: Int32 {
         switch self {
         case .oledToggle: return 0
-        case .oledInfo: return 1
+        case .hideSeparators: return 1
+        case .oledInfo: return 2
         case .preview: return 10
         case .presetsHeader: return 20
         case let .preset(idx, _, _): return 21 + idx
@@ -510,6 +512,7 @@ private enum FullGramThemesEntry: ItemListNodeEntry {
     static func ==(lhs: FullGramThemesEntry, rhs: FullGramThemesEntry) -> Bool {
         switch (lhs, rhs) {
         case let (.oledToggle(a), .oledToggle(b)): return a == b
+        case let (.hideSeparators(a), .hideSeparators(b)): return a == b
         case let (.oledInfo(a), .oledInfo(b)): return a == b
         case let (.preview(at, ar), .preview(bt, br)): return at === bt && ar == br
         case let (.presetsHeader(a), .presetsHeader(b)): return a == b
@@ -538,6 +541,8 @@ private enum FullGramThemesEntry: ItemListNodeEntry {
                 style: .blocks,
                 updated: args.toggleOled
             )
+        case let .hideSeparators(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Скрыть разделители", value: value, sectionId: self.section, style: .blocks, updated: { FullGramExtras.shared.hideListSeparators = $0 })
         case let .oledInfo(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         case let .preview(theme, rev):
@@ -689,6 +694,7 @@ func fullGramThemesController(context: AccountContext) -> ViewController {
     |> map { presentationData, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
         var entries: [FullGramThemesEntry] = [
             .oledToggle(FullGramExtras.shared.oledMode),
+            .hideSeparators(FullGramExtras.shared.hideListSeparators),
             .oledInfo("Чёрный фон чатов, затемнённый поиск и тёмная системная клавиатура."),
             .preview(presentationData.theme, FullGramThemeColors.revision),
             .presetsHeader("ТЕМЫ")

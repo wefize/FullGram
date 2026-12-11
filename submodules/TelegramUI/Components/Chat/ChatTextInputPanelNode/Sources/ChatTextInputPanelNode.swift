@@ -1240,6 +1240,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         var textColor: UIColor = .black
         var tintColor: UIColor = .blue
         var baseFontSize: CGFloat = 17.0
+        richTextInputNode.inputView.overrideUserInterfaceStyle = FullGramExtras.shared.oledMode ? .dark : .unspecified
         var keyboardAppearance: UIKeyboardAppearance = UIKeyboardAppearance.default
         if let context = self.context, let presentationInterfaceState = self.presentationInterfaceState {
             richTextInputNode.inputTheme = makeTextInputTheme(context: context, interfaceState: presentationInterfaceState)
@@ -2204,6 +2205,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     richTextInputNode.applyRichTextTheme(self.makeRichTextThemeColors(interfaceState.theme))
                 }
 
+                self.richTextInputNode?.inputView.overrideUserInterfaceStyle = FullGramExtras.shared.oledMode ? .dark : .unspecified
                 let keyboardAppearance = interfaceState.theme.rootController.keyboardColor.keyboardAppearance
                 if let richTextInputNode = self.richTextInputNode, richTextInputNode.keyboardAppearance != keyboardAppearance {
                     if richTextInputNode.isInputFirstResponder && richTextInputNode.isCurrentlyEmoji() {

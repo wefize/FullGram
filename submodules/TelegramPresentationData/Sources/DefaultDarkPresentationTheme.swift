@@ -335,7 +335,7 @@ public let defaultDarkWallpaperGradientColors: [UIColor] = [
 ]
 
 public func makeDefaultDarkPresentationTheme(extendingThemeReference: PresentationThemeReference? = nil, preview: Bool, amoled: Bool = false) -> PresentationTheme {
-    let header = UIColor(rgb: 0x0e0e0e)
+    let header = UIColor.black
     let rootNavigationBar = PresentationThemeRootNavigationBar(
         buttonColor: UIColor(rgb: 0xffffff),
         disabledButtonColor: UIColor(rgb: 0x525252),
@@ -372,7 +372,7 @@ public func makeDefaultDarkPresentationTheme(extendingThemeReference: Presentati
     let navigationSearchBar = PresentationThemeNavigationSearchBar(
         backgroundColor: amoled ? header : UIColor(rgb: 0x1c1c1d),
         accentColor: UIColor(rgb: 0xffffff),
-        inputFillColor: amoled ? UIColor(rgb: 0x151515) : UIColor(white: 1.0, alpha: 0.1),
+        inputFillColor: amoled ? UIColor(rgb: 0x090909) : UIColor(white: 1.0, alpha: 0.1),
         inputTextColor: UIColor(rgb: 0xffffff),
         inputPlaceholderTextColor: UIColor(rgb: 0x8f8f8f),
         inputIconColor: UIColor(rgb: 0x8f8f8f),
