@@ -29,6 +29,8 @@ public final class ChatRecordingViewOnceButtonNode: HighlightTrackingButtonNode 
         
         super.init(pointerStyle: .default)
         
+        self.accessibilityTraits = [.button]
+        
         self.view.addSubview(self.backgroundView)
         self.view.addSubview(self.iconView)
         
@@ -65,6 +67,10 @@ public final class ChatRecordingViewOnceButtonNode: HighlightTrackingButtonNode 
         
         let updated = self.iconView.image == nil || self.innerIsSelected != isSelected
         self.innerIsSelected = isSelected
+        
+        if case .viewOnce = self.icon {
+            self.accessibilityTraits = isSelected ? [.button, .selected] : [.button]
+        }
         
         self.iconView.tintColor = theme.chat.inputPanel.panelControlColor
         self.iconView.setMonochromaticEffect(tintColor: self.iconView.tintColor)

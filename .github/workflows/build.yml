@@ -21,7 +21,7 @@ on:
           - debug_arm64
           - release_sim_arm64
       create_release:
-        description: Create GitHub Release with Telegram.ipa
+        description: Create GitHub Release with Fullgram.ipa
         required: false
         default: true
         type: boolean
@@ -82,14 +82,16 @@ jobs:
           160000 485016eb5b0948cc17307064e7977a6d68e94046 build-system/bazel-rules/rules_apple
           160000 dd10a2497a691237eb9716586acee1a9c4fe3e59 build-system/bazel-rules/rules_swift
           160000 f6a54168d19f917d0630e7d4efa8f2f9fa0ddc36 build-system/bazel-rules/rules_xcodeproj
-          160000 c1de0882de9013df246252129b95430f48b20eec submodules/TgVoipWebrtc/tgcalls
+          160000 9437d612ae67620d25ae5cbd96c91ed0f831ed5a submodules/TgVoipWebrtc/tgcalls
           160000 92df98dc209bc39b1e567ec74a8c86a0af5239de submodules/tlottie/tlottie
           160000 330e20672e85f9de1678dccd6957845898ef57a1 third-party/dav1d/dav1d
-          160000 e7bfd8b6c230a6824e7fd1efa2378a7322986128 third-party/libvpx/libvpx
-          160000 da4b2170210aab0430c4ff18c032991f3030cf45 third-party/mtproto-engine
+          160000 83cecfe89e44e098c894674009aae53742143978 third-party/libvpx/libvpx
+          160000 39ca2bc4f531202babfa572d5012ff7b37075c48 third-party/mtproto-engine
           160000 e894536b2f46caad93f997448d2daff9431b19dd third-party/td/td
-          160000 e59e0d89d7ee90c388bf36e3334c5b276f396697 third-party/wallet-engine/wallet-engine
-          160000 590a8b23dd8ee1b747217645f300cb2a8bb26f30 third-party/webrtc/webrtc
+          160000 58acbfdfd73e31523f4d9ec80b9aae3c0e582f49 third-party/tinyasr/tinyasr
+          160000 dc720ee2289ff0cbf5959a888294be1b928ac072 third-party/tinylid/tinylid
+          160000 88df18f89229e1dd6da624ada8fef66906211830 third-party/wallet-engine/wallet-engine
+          160000 f52456fd658c01de0551d23a44ebfffe0f35c128 third-party/webrtc/webrtc
           FULLGRAM_PINS
           git submodule update --init --recursive --jobs 4
 
@@ -377,9 +379,9 @@ jobs:
             --outputBuildArtifactsPath="$ARTIFACTS_DIR" \
             2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
-          IPA_PATH="$ARTIFACTS_DIR/Telegram.ipa"
+          IPA_PATH="$ARTIFACTS_DIR/Fullgram.ipa"
           if [ ! -s "$IPA_PATH" ]; then
-            echo "::error::Build finished without producing Telegram.ipa"
+            echo "::error::Build finished without producing Fullgram.ipa"
             exit 1
           fi
           ccache -s || true
@@ -447,8 +449,8 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FullGram-ipa
-          path: build/artifacts/Telegram.ipa
+          name: Fullgram-ipa
+          path: build/artifacts/Fullgram.ipa
           compression-level: 0
           if-no-files-found: error
 
@@ -465,7 +467,7 @@ jobs:
         continue-on-error: true
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: build/artifacts/Telegram.ipa
+          subject-path: build/artifacts/Fullgram.ipa
 
       - name: Free disk space before saving cache
         if: always()
@@ -527,12 +529,12 @@ jobs:
             TAG="${TAG}-r${GITHUB_RUN_NUMBER}"
           fi
 
-          FILES=("build/artifacts/Telegram.ipa")
+          FILES=("build/artifacts/Fullgram.ipa")
           if [ -f "build/artifacts/Telegram.DSYMs.zip" ]; then
             FILES+=("build/artifacts/Telegram.DSYMs.zip")
           fi
 
           gh release create "$TAG" "${FILES[@]}" \
             --prerelease \
-            --title "FullGram v1.7.1 (${APP_VERSION} • ${BUILD_NUMBER})" \
-            --notes "FullGram v1.7.1 (${APP_VERSION} • ${BUILD_NUMBER}) from commit ${GITHUB_SHA}: streamer privacy and message deletion effects."
+            --title "FullGram v1.8.0 (${APP_VERSION} • ${BUILD_NUMBER})" \
+            --notes "FullGram v1.8.0 (${APP_VERSION} • ${BUILD_NUMBER}) from commit ${GITHUB_SHA}."

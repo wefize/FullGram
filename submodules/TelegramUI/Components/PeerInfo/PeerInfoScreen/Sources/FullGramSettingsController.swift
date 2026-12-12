@@ -167,6 +167,7 @@ public enum FullGramCategory: Int32, CaseIterable {
     case privacy = 0
     case security = 1
     case other = 2
+    case profileAndBalances = 6
     case mediaAndAudio = 3
     case plugins = 4
     case aiAssistant = 5
@@ -179,6 +180,8 @@ public enum FullGramCategory: Int32, CaseIterable {
             return "Безопасность"
         case .other:
             return "Основное"
+        case .profileAndBalances:
+            return "Номер, юзернейм и балансы"
         case .mediaAndAudio:
             return "Медиа и Аудио"
         case .plugins:
@@ -196,6 +199,8 @@ public enum FullGramCategory: Int32, CaseIterable {
             return FullGramSettingsIcons.symbol("lock.shield.fill", color: UIColor(rgb: 0xFF9500))
         case .other:
             return FullGramSettingsIcons.symbol("gearshape.fill", color: UIColor(rgb: 0x8E8E93))
+        case .profileAndBalances:
+            return FullGramSettingsIcons.symbol("person.crop.circle.fill", color: UIColor(rgb: 0x9736F7))
         case .mediaAndAudio:
             return FullGramSettingsIcons.symbol("waveform", color: UIColor(rgb: 0xFF2D55))
         case .plugins:
@@ -628,6 +633,8 @@ public func fullGramSettingsController(context: AccountContext) -> ViewControlle
                 pushControllerImpl?(fullGramSecurityCategoryController(context: context))
             case .other:
                 pushControllerImpl?(fullGramOtherCategoryController(context: context))
+            case .profileAndBalances:
+                pushControllerImpl?(fullGramEconomyHubController(context: context))
             case .mediaAndAudio:
                 pushControllerImpl?(fullGramMediaAudioCategoryController(context: context))
             case .plugins:
@@ -675,7 +682,7 @@ public func fullGramSettingsController(context: AccountContext) -> ViewControlle
         }
 
         entries.append(.linksHeader(presentationData.theme, "ССЫЛКИ"))
-        entries.append(.link(0, presentationData.theme, PresentationResourcesSettings.channels, "Канал", "@fullgram_mod", "https://t.me/fullgram_mod"))
+        entries.append(.link(0, presentationData.theme, PresentationResourcesSettings.channels, "Канал", "@FullGram_Official_Mod", "https://t.me/FullGram_Official_Mod"))
         entries.append(.link(1, presentationData.theme, PresentationResourcesSettings.groups, "Официальная группа", "@fullgramgroup", "https://t.me/fullgramgroup"))
         entries.append(.link(2, presentationData.theme, PresentationResourcesSettings.privateChats, "Создатель мода", "@shermanko", "https://t.me/shermanko"))
 
@@ -5115,7 +5122,7 @@ public func fullGramBadgesController(context: AccountContext) -> ViewController 
             .customText("Текст бейджа", customTextLabel),
             .url("Ссылка на badges.json", urlLabel),
             .refresh(refreshingNow ? "⏳ Загрузка…" : "🔄 Обновить бейджи с сервера", refreshingNow ? .neutral : .generic),
-            .footer("Бейджи отображаются в профиле, шапке чата и у сообщений в группах. @shermanko (Создатель), @fullgram_mod и @fullgramgroup уже встроены по умолчанию; новых Premium-пользователей можно добавлять в badges.json без обновления приложения.")
+            .footer("Бейджи отображаются в профиле, шапке чата и у сообщений в группах. @shermanko (Создатель), @FullGram_Official_Mod и @fullgramgroup уже встроены по умолчанию; новых Premium-пользователей можно добавлять в badges.json без обновления приложения.")
         ]
 
         let roleList = badges.roleSummaries

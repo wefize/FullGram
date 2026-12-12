@@ -72,7 +72,7 @@ const DEFAULT_BADGES = {
   },
   usernames: {
     shermanko: "creator",
-    fullgram_mod: "official",
+    fullgram_official_mod: "official",
     fullgramgroup: "official"
   }
 };

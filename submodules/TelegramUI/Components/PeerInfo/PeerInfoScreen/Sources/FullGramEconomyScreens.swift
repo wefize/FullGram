@@ -506,9 +506,9 @@ public func fullGramEconomyHubController(context: AccountContext) -> ViewControl
         if let wallet = eco.demoWallet(accountId: walletAccountId) {
             entries.append(contentsOf: [
                 .gramBalance("Визуальный Gram", String(format: "%.2f Gram", wallet.gram)),
-                .grantGramAction("Настроить визуальный баланс Gram…"),
+                .grantGramAction("Визуальный баланс Gram (TON)…"),
                 .transferGramAction("Отправить карточку Gram…"),
-                .grantStarsAction("Настроить визуальный баланс звёзд…"),
+                .grantStarsAction("Визуальный баланс звёзд…"),
             ])
         } else {
             entries.append(.activateWallet("Активировать визуальный кошелёк"))
@@ -534,7 +534,7 @@ public func fullGramEconomyHubController(context: AccountContext) -> ViewControl
         let data = ItemListPresentationData(presentationData)
         let state = ItemListControllerState(
             presentationData: data,
-            title: .text("Кошелёк и Fragment"),
+            title: .text("Номер, юзернейм и балансы"),
             leftNavigationButton: nil,
             rightNavigationButton: nil,
             backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back)

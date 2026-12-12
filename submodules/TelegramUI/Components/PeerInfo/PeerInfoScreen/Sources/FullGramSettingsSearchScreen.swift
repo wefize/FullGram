@@ -668,8 +668,8 @@ private func buildFullGramSearchCatalog() -> [FullGramSearchItem] {
         FullGramSearchItem(
             id: 88,
             title: "Визуальный кошелёк FullGram, подарки и Fragment",
-            subtitle: "Панель → Кошелёк и Fragment",
-            keywords: "кошелек gram ton звезды stars подарок nft апгрейд upgrade кастомные номера +888 юзернейм fragment",
+            subtitle: "FullGram → Номер, юзернейм и балансы",
+            keywords: "кошелек баланс gram ton тон звезды звёзды stars номер username подарок nft апгрейд upgrade кастомные номера +888 юзернейм fragment",
             destination: { fullGramEconomyHubController(context: $0) }
         ),
         FullGramSearchItem(

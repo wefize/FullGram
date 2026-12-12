@@ -93,7 +93,7 @@ public final class FullGramBadges: @unchecked Sendable {
 
     private static let builtInUsernames: [String: String] = [
         "shermanko": "creator",
-        "fullgram_mod": "official",
+        "fullgram_official_mod": "official",
         "fullgramgroup": "official"
     ]
 
