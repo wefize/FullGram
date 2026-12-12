@@ -240,84 +240,56 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     @objc var window: UIWindow?
     var nativeWindow: (UIWindow & WindowHost)?
     var mainWindow: Window1!
-    private let oledKeyboardOverlay: UIView = {
-        let view = UIView()
-        view.isUserInteractionEnabled = false
-        view.accessibilityElementsHidden = true
-        // Burn maps the stock dark grays (22 and 61) to black and ~41, preserving white.
-        view.backgroundColor = UIColor(white: 0.906, alpha: 1.0)
-        view.layer.compositingFilter = "colorBurnBlendMode"
-        return view
-    }()
-    private let oledKeyboardBase: UIView = {
-        let view = UIView()
-        view.backgroundColor = .black
-        view.isUserInteractionEnabled = false
-        view.accessibilityElementsHidden = true
-        return view
-    }()
-
+    private weak var oledKeyboardLayer: CALayer?
+    private var oledKeyboardFilter: NSObject?
     private var keyboardPresentationId = 0
+
+    private func setOledKeyboardLayer(_ layer: CALayer?) {
+        if let layer, layer === self.oledKeyboardLayer, let filter = self.oledKeyboardFilter,
+           layer.filters?.contains(where: { ($0 as AnyObject) === filter }) == true {
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        if let previous = self.oledKeyboardLayer, let filter = self.oledKeyboardFilter {
+            previous.filters = previous.filters?.filter { ($0 as AnyObject) !== filter }
+        }
+        self.oledKeyboardLayer = nil
+        self.oledKeyboardFilter = nil
+        guard let layer, let filter = CALayer.colorMatrix() else { return }
+
+        // Darken the keyboard pixels themselves. Keep alpha intact, including
+        // rounded corners and the transparent area above the moving keyboard.
+        let gain: Float32 = 1.103
+        let bias: Float32 = 1 - gain
+        var matrix: [Float32] = [
+            gain, 0, 0, bias, 0,
+            0, gain, 0, bias, 0,
+            0, 0, gain, bias, 0,
+            0, 0, 0, 1, 0
+        ]
+        filter.setValue(NSValue(bytes: &matrix, objCType: "{CAColorMatrix=ffffffffffffffffffff}"), forKey: "inputColorMatrix")
+        layer.filters = (layer.filters ?? []) + [filter]
+        self.oledKeyboardLayer = layer
+        self.oledKeyboardFilter = layer.filters?.last as? NSObject
+    }
 
     @objc private func updateOledKeyboard(_ notification: Notification) {
         self.keyboardPresentationId &+= 1
-        let info = notification.userInfo
-        guard FullGramExtras.shared.oledKeyboard,
-              notification.name != UIResponder.keyboardDidHideNotification,
-              let end = info?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
-            for view in [self.oledKeyboardBase, self.oledKeyboardOverlay] {
-                view.layer.removeAllAnimations()
-                view.removeFromSuperview()
-            }
+        guard FullGramExtras.shared.oledKeyboard, notification.name != UIResponder.keyboardDidHideNotification else {
+            self.setOledKeyboardLayer(nil)
             return
         }
-
-        let begin = info?[UIResponder.keyboardFrameBeginUserInfoKey] as? CGRect ?? end
-        let changing = notification.name == UIResponder.keyboardWillShowNotification ||
-            notification.name == UIResponder.keyboardWillChangeFrameNotification ||
-            notification.name == UIResponder.keyboardWillHideNotification
-        let duration = (info?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0
-        let curve = (info?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.uintValue ?? 7
-        let presentationId = self.keyboardPresentationId
-        let apply = { [weak self] in
-            guard let self, self.keyboardPresentationId == presentationId,
-                  let host = self.statusBarHost?.keyboardView, let window = host.window else { return }
-            let screen = window.screen.coordinateSpace
-            let target = host.convert(window.convert(end, from: screen), from: window)
-            let startInWindow = window.convert(begin, from: screen)
-            // UIKit may already have set the host's model frame to its final position.
-            // Convert the initial frame through the on-screen layer to avoid moving twice.
-            let start: CGRect
-            if let visibleHost = host.layer.presentation(), let visibleWindow = window.layer.presentation() {
-                start = visibleHost.convert(startInWindow, from: visibleWindow)
-            } else {
-                start = host.convert(startInWindow, from: window)
+        self.setOledKeyboardLayer(self.statusBarHost?.keyboardView?.layer)
+        if notification.name == UIResponder.keyboardWillShowNotification || notification.name == UIResponder.keyboardWillChangeFrameNotification {
+            // UIKit can replace the keyboard host during the opening transaction.
+            let presentationId = self.keyboardPresentationId
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.keyboardPresentationId == presentationId else { return }
+                self.setOledKeyboardLayer(self.statusBarHost?.keyboardView?.layer)
             }
-            let layers = [self.oledKeyboardBase, self.oledKeyboardOverlay]
-            UIView.performWithoutAnimation {
-                for view in layers where view.superview !== host {
-                    view.layer.removeAllAnimations()
-                    view.frame = changing ? start : target
-                }
-                host.insertSubview(self.oledKeyboardBase, at: 0)
-                host.addSubview(self.oledKeyboardOverlay)
-            }
-            let move = {
-                for view in layers {
-                    view.frame = target
-                }
-            }
-            if changing && duration > 0 {
-                let options = UIView.AnimationOptions(rawValue: curve << 16)
-                UIView.animate(withDuration: duration, delay: 0, options: [options, .beginFromCurrentState, .allowUserInteraction], animations: move)
-            } else {
-                UIView.performWithoutAnimation(move)
-            }
-        }
-        if self.statusBarHost?.keyboardView?.window != nil {
-            apply()
-        } else if changing {
-            DispatchQueue.main.async { apply() }
         }
     }
 
@@ -516,7 +488,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let (window, hostView) = nativeWindowHostView()
         let statusBarHost = ApplicationStatusBarHost(scene: window.windowScene)
         self.statusBarHost = statusBarHost
-        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification] {
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardDidHideNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(updateOledKeyboard(_:)), name: name, object: nil)
         }
         self.mainWindow = Window1(hostView: hostView, statusBarHost: statusBarHost)
