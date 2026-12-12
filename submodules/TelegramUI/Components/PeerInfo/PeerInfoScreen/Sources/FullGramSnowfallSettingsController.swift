@@ -1,5 +1,6 @@
 import UIKit
 import Display
+import TelegramCore
 
 final class FullGramSnowfallSettingsController: UITableViewController {
     private typealias Setting = FullGramSnowfallView.Setting
@@ -9,6 +10,19 @@ final class FullGramSnowfallSettingsController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Снегопад"
+        if FullGramExtras.shared.oledMode {
+            tableView.backgroundColor = .black
+            tableView.tintColor = UIColor(rgb: 0x9736F7)
+            let appearance = UINavigationBarAppearance()
+            appearance.configureWithOpaqueBackground()
+            appearance.backgroundColor = .black
+            appearance.shadowColor = .clear
+            navigationItem.standardAppearance = appearance
+            navigationItem.scrollEdgeAppearance = appearance
+        }
+        if FullGramExtras.shared.hideListSeparators {
+            tableView.separatorStyle = .none
+        }
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(close))
         densitySlider.maximumValue = 100
         densitySlider.value = Float(Setting.density.value)
@@ -41,6 +55,11 @@ final class FullGramSnowfallSettingsController: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
         cell.selectionStyle = .none
+        if FullGramExtras.shared.oledMode {
+            var background = UIBackgroundConfiguration.listGroupedCell()
+            background.backgroundColor = UIColor(rgb: 0x0E0E0E)
+            cell.backgroundConfiguration = background
+        }
         if indexPath.row == 3 {
             cell.contentView.addSubview(densitySlider)
             densitySlider.translatesAutoresizingMaskIntoConstraints = false

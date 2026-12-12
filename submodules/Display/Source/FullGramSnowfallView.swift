@@ -17,7 +17,7 @@ public final class FullGramSnowfallView: UIView {
 
     private static let settingsChanged = Notification.Name("FullGramSnowfallChanged")
     private let inChat: Bool
-    private var particles: CAEmitterLayer?
+    private var flakes: [CALayer] = []
     private var previousSize = CGSize.zero
     private var previousStars = false
 
@@ -51,20 +51,68 @@ public final class FullGramSnowfallView: UIView {
         guard window != nil, !bounds.isEmpty, Setting.enabled.value != 0, Setting.density.value > 0,
               !(inChat && Setting.hideInChats.value != 0), !ProcessInfo.processInfo.isLowPowerModeEnabled,
               !UIAccessibility.isReduceMotionEnabled, UIApplication.shared.applicationState != .background else {
-            particles?.removeFromSuperlayer()
-            particles = nil
+            removeFlakes()
             return
         }
         let stars = Setting.stars.value != 0
-        if let particles, previousSize == bounds.size, previousStars == stars {
-            particles.birthRate = Float(Setting.density.value) / 100
-            return
+        if previousSize != bounds.size || previousStars != stars {
+            removeFlakes()
+            previousSize = bounds.size
+            previousStars = stars
         }
-        particles?.removeFromSuperlayer()
-        let emitter = CAEmitterLayer()
-        let cell = CAEmitterCell()
+        // Match the reference at 390 x 844 points, with fewer flakes in the header.
+        let areaPerFlake: CGFloat = inChat ? 1500 : 2100
+        let density = CGFloat(min(100, Setting.density.value)) / 100
+        let count = min(420, Int((bounds.width * bounds.height * density / areaPerFlake).rounded()))
+        while flakes.count > count {
+            flakes.removeLast().removeFromSuperlayer()
+        }
+        guard flakes.count < count else { return }
+        let sprite = makeSprite(stars: stars)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        while flakes.count < count {
+            let depth = CGFloat.random(in: 0...1)
+            let diameter = stars ? 3.5 + depth * 3 : 1.4 + depth * 1.6
+            let flake = CALayer()
+            flake.contents = sprite
+            flake.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+            flake.opacity = Float(0.17 + depth * 0.63)
+            let x = CGFloat.random(in: 0...bounds.width)
+            flake.position = CGPoint(x: x, y: -diameter)
+            layer.addSublayer(flake)
+            flakes.append(flake)
+
+            let fall = CABasicAnimation(keyPath: "position.y")
+            fall.fromValue = -diameter
+            fall.toValue = bounds.height + diameter
+            fall.duration = Double((bounds.height + 2 * diameter) / (20 + depth * 24))
+            fall.timeOffset = Double.random(in: 0..<fall.duration)
+            fall.repeatCount = .infinity
+            fall.timingFunction = CAMediaTimingFunction(name: .linear)
+            flake.add(fall, forKey: "fall")
+
+            let sway = CABasicAnimation(keyPath: "position.x")
+            sway.fromValue = x - 2
+            sway.toValue = x + 2
+            sway.autoreverses = true
+            sway.duration = Double.random(in: 1.6...3.2)
+            sway.timeOffset = Double.random(in: 0..<(2 * sway.duration))
+            sway.repeatCount = .infinity
+            sway.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            flake.add(sway, forKey: "sway")
+        }
+        CATransaction.commit()
+    }
+
+    private func removeFlakes() {
+        for flake in flakes { flake.removeFromSuperlayer() }
+        flakes.removeAll()
+    }
+
+    private func makeSprite(stars: Bool) -> CGImage? {
         let size = CGSize(width: 8, height: 8)
-        cell.contents = UIGraphicsImageRenderer(size: size).image { _ in
+        return UIGraphicsImageRenderer(size: size).image { _ in
             UIColor.white.setFill()
             if stars {
                 let path = UIBezierPath()
@@ -77,30 +125,8 @@ public final class FullGramSnowfallView: UIView {
                 path.close()
                 path.fill()
             } else {
-                UIBezierPath(ovalIn: CGRect(x: 1, y: 1, width: 6, height: 6)).fill()
+                UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
             }
         }.cgImage
-        cell.contentsScale = traitCollection.displayScale
-        cell.scale = stars ? 0.6 : 0.29
-        cell.scaleRange = 0.13
-        cell.color = UIColor(white: 1, alpha: 0.52).cgColor
-        cell.alphaRange = 0.35
-        cell.velocity = 32
-        cell.velocityRange = 12
-        cell.emissionLongitude = .pi / 2
-        cell.emissionRange = 0.22
-        cell.lifetime = Float(bounds.height / 18 + 1)
-        cell.birthRate = Float(bounds.width / 60)
-        emitter.frame = bounds
-        emitter.emitterShape = .line
-        emitter.emitterPosition = CGPoint(x: bounds.midX, y: -3)
-        emitter.emitterSize = CGSize(width: bounds.width + 24, height: 1)
-        emitter.emitterCells = [cell]
-        emitter.birthRate = Float(Setting.density.value) / 100
-        emitter.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - Double(cell.lifetime)
-        layer.addSublayer(emitter)
-        particles = emitter
-        previousSize = bounds.size
-        previousStars = stars
     }
 }

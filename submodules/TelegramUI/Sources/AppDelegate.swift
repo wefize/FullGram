@@ -257,21 +257,28 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         return view
     }()
 
+    private var keyboardPresentationId = 0
+
     @objc private func updateOledKeyboard(_ notification: Notification) {
-        // Keep the blend inside the moving keyboard host. A window-sized blend
-        // exposes its source color over transparent corners and during dismissal.
-        guard FullGramExtras.shared.oledKeyboard,
-              notification.name != UIResponder.keyboardWillHideNotification,
-              notification.name != UIResponder.keyboardDidHideNotification,
-              let host = self.statusBarHost?.keyboardView,
-              let window = host.window,
-              let screenFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
-              window.convert(screenFrame, from: window.screen.coordinateSpace).intersects(window.bounds),
-              !host.bounds.isEmpty else {
+        self.keyboardPresentationId &+= 1
+        guard FullGramExtras.shared.oledKeyboard, notification.name != UIResponder.keyboardDidHideNotification else {
             self.oledKeyboardOverlay.removeFromSuperview()
             self.oledKeyboardBase.removeFromSuperview()
             return
         }
+        self.applyOledKeyboard()
+        if notification.name == UIResponder.keyboardWillShowNotification || notification.name == UIResponder.keyboardWillChangeFrameNotification {
+            // UIKit may install the host or replace its content during the same run loop.
+            let presentationId = self.keyboardPresentationId
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.keyboardPresentationId == presentationId else { return }
+                self.applyOledKeyboard()
+            }
+        }
+    }
+
+    private func applyOledKeyboard() {
+        guard let host = self.statusBarHost?.keyboardView else { return }
         UIView.performWithoutAnimation {
             for view in [self.oledKeyboardBase, self.oledKeyboardOverlay] {
                 view.frame = host.bounds
@@ -477,7 +484,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let (window, hostView) = nativeWindowHostView()
         let statusBarHost = ApplicationStatusBarHost(scene: window.windowScene)
         self.statusBarHost = statusBarHost
-        for name in [UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification] {
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardDidHideNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(updateOledKeyboard(_:)), name: name, object: nil)
         }
         self.mainWindow = Window1(hostView: hostView, statusBarHost: statusBarHost)
