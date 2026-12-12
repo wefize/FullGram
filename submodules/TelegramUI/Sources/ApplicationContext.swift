@@ -3,6 +3,7 @@ import UIKit
 import UserNotifications
 import Intents
 import TelegramPresentationData
+import TelegramStringFormatting
 import TelegramUIPreferences
 import SwiftSignalKit
 import TelegramCore
@@ -330,21 +331,12 @@ final class AuthorizedApplicationContext {
             }
 
             if UIApplication.shared.applicationState != .active && FullGramExtras.shared.backgroundMessageAlerts {
-                for (messages, _, notify, _) in messageList where notify {
-                    guard let message = messages.first, message.flags.contains(.Incoming),
-                          message.forwardInfo?.flags.contains(.isImported) != true else { continue }
-                    let id = message.id
-                    let accountId = context.account.id.int64
-                    let content = UNMutableNotificationContent()
-                    content.body = context.sharedContext.currentPresentationData.with { $0.strings.Compose_NewMessage }
-                    if !message.attributes.contains(where: { ($0 as? NotificationInfoMessageAttribute)?.flags.contains(.muted) == true }) {
-                        content.sound = .default
-                    }
-                    content.userInfo = ["accountId": accountId, "peerId": id.peerId.toInt64(),
-                                        "messageId.namespace": id.namespace, "messageId.id": id.id]
-                    let identifier = "local_\(accountId)_\(id.peerId.toInt64())_\(id.namespace)_\(id.id)"
-                    UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+                let messages = messageList.compactMap { item -> EngineMessage? in
+                    guard item.2, let message = item.0.first, message.flags.contains(.Incoming),
+                          message.forwardInfo?.flags.contains(.isImported) != true else { return nil }
+                    return EngineMessage(message)
                 }
+                self?.postBackgroundAlerts(messages)
                 return
             }
             if let strongSelf = self, let (messages, _, notify, threadData) = messageList.last, let firstMessage = messages.first {
@@ -869,6 +861,78 @@ final class AuthorizedApplicationContext {
         }
     }
     
+    private func postBackgroundAlerts(_ messages: [EngineMessage]) {
+        guard !messages.isEmpty else { return }
+        let context = self.context
+        let locked = (context.sharedContext.appLockContext as? AppLockContextImpl)?.isPasscodeLocked ?? Signal<Bool, NoError>.single(true)
+        let details = context.account.postbox.transaction { transaction -> [(EngineMessage, Bool, Bool)] in
+            return messages.compactMap { message in
+                let result = messagesForNotification(transaction: transaction, id: message.id, alwaysReturnMessage: false)
+                guard result.notify, let current = result.messages.first else { return nil }
+                let silent: Bool
+                if case .none = result.sound { silent = true } else { silent = false }
+                return (EngineMessage(current), result.displayContents, silent)
+            }
+        }
+        let _ = (combineLatest(details, locked)
+        |> take(1)
+        |> deliverOnMainQueue).start(next: { [weak self] items, isLocked in
+            guard let self, FullGramExtras.shared.backgroundMessageAlerts else { return }
+            let settings = self.inAppNotificationSettings ?? InAppNotificationSettings.defaultSettings
+            let data = context.sharedContext.currentPresentationData.with { $0 }
+            let restrictions = context.currentContentSettings.with { $0 }
+            let accountId = context.account.id.int64
+            for (engineMessage, displayContents, silent) in items {
+                let message = engineMessage._asMessage()
+                let id = message.id
+                let content = UNMutableNotificationContent()
+                content.body = data.strings.Compose_NewMessage
+                content.threadIdentifier = "\(accountId)_\(id.peerId.toInt64())"
+                content.userInfo = ["accountId": accountId, "peerId": id.peerId.toInt64(),
+                                    "messageId.namespace": id.namespace, "messageId.id": id.id]
+                if !silent { content.sound = .default }
+                var notification: UNNotificationContent = content
+                if !isLocked, id.peerId.namespace != Namespaces.Peer.SecretChat,
+                   let chat = message.peers[id.peerId],
+                   EnginePeer(chat).restrictionText(platform: "ios", contentSettings: restrictions) == nil,
+                   message.restrictionReason(platform: "ios", contentSettings: restrictions) == nil {
+                    let title = EnginePeer(chat).displayTitle(strings: data.strings, displayOrder: data.nameDisplayOrder)
+                    let author = message.author ?? chat
+                    let sender = EnginePeer(author).displayTitle(strings: data.strings, displayOrder: data.nameDisplayOrder)
+                    let isGroup = author.id != chat.id && chat.id.namespace != Namespaces.Peer.CloudUser
+                    if settings.displayNameOnLockscreen {
+                        content.title = title
+                        if isGroup { content.subtitle = sender }
+                    }
+                    let hasSpoiler = message.attributes.contains { attribute in
+                        guard let text = attribute as? TextEntitiesMessageAttribute else { return false }
+                        return text.entities.contains { $0.type == .Spoiler }
+                    }
+                    if displayContents && settings.displayPreviews && !hasSpoiler {
+                        let preview = descriptionStringForMessage(contentSettings: restrictions, message: engineMessage, strings: data.strings, nameDisplayOrder: data.nameDisplayOrder, dateTimeFormat: data.dateTimeFormat, accountPeerId: context.account.peerId).0.string
+                        if !preview.isEmpty { content.body = String(preview.prefix(512)) }
+                    }
+                    if #available(iOS 15.0, *), settings.displayNameOnLockscreen,
+                       let photo = author.smallProfileImage ?? chat.smallProfileImage,
+                       let path = context.engine.resources.completedResourcePath(id: EngineMediaResource.Id(photo.resource.id)),
+                       let bytes = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) {
+                        let image = INImage(imageData: bytes)
+                        let person = INPerson(personHandle: INPersonHandle(value: String(author.id.toInt64()), type: .unknown), nameComponents: nil, displayName: sender, image: image, contactIdentifier: nil, customIdentifier: String(author.id.toInt64()), isMe: false, suggestionType: .none)
+                        let me = INPerson(personHandle: INPersonHandle(value: String(context.account.peerId.toInt64()), type: .unknown), nameComponents: nil, displayName: nil, image: nil, contactIdentifier: nil, customIdentifier: nil, isMe: true, suggestionType: .none)
+                        let intent = INSendMessageIntent(recipients: [me], outgoingMessageType: .outgoingMessageText, content: content.body, speakableGroupName: isGroup ? INSpeakableString(spokenPhrase: title) : nil, conversationIdentifier: content.threadIdentifier, serviceName: nil, sender: person, attachments: nil)
+                        intent.setImage(image, forParameterNamed: \.sender)
+                        let interaction = INInteraction(intent: intent, response: nil)
+                        interaction.direction = .incoming
+                        interaction.donate(completion: nil)
+                        notification = (try? content.updating(from: intent)) ?? content
+                    }
+                }
+                let identifier = "local_\(accountId)_\(id.peerId.toInt64())_\(id.namespace)_\(id.id)"
+                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: notification, trigger: nil))
+            }
+        })
+    }
+
     deinit {
         self.context.account.postbox.clearCaches()
         self.showNewsTabDisposable?.dispose()

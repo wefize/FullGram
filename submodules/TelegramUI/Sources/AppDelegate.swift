@@ -249,36 +249,36 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         view.layer.compositingFilter = "colorBurnBlendMode"
         return view
     }()
-    private weak var oledKeyboardWindow: UIWindow?
-    private var previousKeyboardStyle: UIUserInterfaceStyle = .unspecified
+    private let oledKeyboardBase: UIView = {
+        let view = UIView()
+        view.backgroundColor = .black
+        view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
+        return view
+    }()
 
     @objc private func updateOledKeyboard(_ notification: Notification) {
-        let window = self.statusBarHost?.keyboardWindow
-        let enabled = FullGramExtras.shared.oledKeyboard && notification.name != UIResponder.keyboardDidHideNotification
-        if let previous = self.oledKeyboardWindow, previous !== window || !enabled {
-            previous.overrideUserInterfaceStyle = self.previousKeyboardStyle
-            self.oledKeyboardWindow = nil
-        }
-        guard enabled, let window,
-              let screenFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
+        // Keep the blend inside the moving keyboard host. A window-sized blend
+        // exposes its source color over transparent corners and during dismissal.
+        guard FullGramExtras.shared.oledKeyboard,
+              notification.name != UIResponder.keyboardWillHideNotification,
+              notification.name != UIResponder.keyboardDidHideNotification,
+              let host = self.statusBarHost?.keyboardView,
+              let window = host.window,
+              let screenFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+              window.convert(screenFrame, from: window.screen.coordinateSpace).intersects(window.bounds),
+              !host.bounds.isEmpty else {
             self.oledKeyboardOverlay.removeFromSuperview()
+            self.oledKeyboardBase.removeFromSuperview()
             return
         }
-        let frame = window.convert(screenFrame, from: window.screen.coordinateSpace).intersection(window.bounds)
-        guard !frame.isEmpty else {
-            self.oledKeyboardOverlay.removeFromSuperview()
-            return
-        }
-        if self.oledKeyboardWindow !== window {
-            self.previousKeyboardStyle = window.overrideUserInterfaceStyle
-            self.oledKeyboardWindow = window
-            window.overrideUserInterfaceStyle = .dark
-        }
-        self.oledKeyboardOverlay.frame = frame
-        if self.oledKeyboardOverlay.superview !== window {
-            window.addSubview(self.oledKeyboardOverlay)
-        } else {
-            window.bringSubviewToFront(self.oledKeyboardOverlay)
+        UIView.performWithoutAnimation {
+            for view in [self.oledKeyboardBase, self.oledKeyboardOverlay] {
+                view.frame = host.bounds
+                view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            }
+            host.insertSubview(self.oledKeyboardBase, at: 0)
+            host.addSubview(self.oledKeyboardOverlay)
         }
     }
 
@@ -477,7 +477,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let (window, hostView) = nativeWindowHostView()
         let statusBarHost = ApplicationStatusBarHost(scene: window.windowScene)
         self.statusBarHost = statusBarHost
-        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardDidHideNotification] {
+        for name in [UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(updateOledKeyboard(_:)), name: name, object: nil)
         }
         self.mainWindow = Window1(hostView: hostView, statusBarHost: statusBarHost)
