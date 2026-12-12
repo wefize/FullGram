@@ -27,6 +27,9 @@ http_archive(
     sha256 = "65f22a4f047738ec742667b3247e836a86ebf06eabc12655c3dee00637e37866",
     strip_prefix = "lean-4.34.1-darwin_aarch64",
     build_file = "//build-system/lean:lean_toolchain.BUILD",
+    # Avoid two failing simp steps when regenerating Init.Data.List.MinMaxIdx on macOS.
+    patches = ["//build-system/lean:minmaxidx.patch"],
+    patch_args = ["-p1"],
 )
 
 # The import closure of the sync core's standard-library roots (build-system/lean/lean_stdlib.bzl).

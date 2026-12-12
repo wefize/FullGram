@@ -9,6 +9,7 @@ exports_files([
     "closure.py",
     "lean_build.py",
     "lean_toolchain.BUILD",
+    "minmaxidx.patch",
     "run_python.sh",
 ])
 
