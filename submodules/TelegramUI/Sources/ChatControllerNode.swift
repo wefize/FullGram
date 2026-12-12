@@ -259,7 +259,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     let inputPanelContainerNode: ChatInputPanelContainer
     private let inputPanelOverlayNode: SparseNode
     private let inputPanelClippingNode: SparseNode
-    private let amoledKeyboardBackdrop = ASDisplayNode()
     let inputPanelBackgroundNode: NavigationBackgroundNode
     
     private var intrinsicInputPanelBackgroundNodeSize: CGSize?
@@ -965,11 +964,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         self.inputPanelContainerNode.addSubnode(self.inputPanelClippingNode)
         self.inputPanelContainerNode.addSubnode(self.inputPanelOverlayNode)
-        self.amoledKeyboardBackdrop.isUserInteractionEnabled = false
-        self.amoledKeyboardBackdrop.backgroundColor = .black
-        self.amoledKeyboardBackdrop.isHidden = true
         self.inputPanelClippingNode.addSubnode(self.inputPanelBackgroundNode)
-        self.inputPanelClippingNode.addSubnode(self.amoledKeyboardBackdrop)
         
         self.wrappingNode.contentNode.addSubnode(self.messageTransitionNode.overlayContainerNode)
 
@@ -2867,14 +2862,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             isInputExpansionEnabled = true
         }
         
-        let keyboardHeight = layout.inputHeight ?? 0.0
-        if case .text = self.chatPresentationInterfaceState.inputMode, inputNodeForState == nil,
-           keyboardHeight > 0, FullGramExtras.shared.oledKeyboard {
-            self.amoledKeyboardBackdrop.isHidden = false
-            transition.updateFrame(node: self.amoledKeyboardBackdrop, frame: CGRect(x: 0, y: layout.size.height - keyboardHeight, width: layout.size.width, height: keyboardHeight))
-        } else {
-            self.amoledKeyboardBackdrop.isHidden = true
-        }
         let previousInputPanelBackgroundFrame = self.inputPanelBackgroundNode.frame
         transition.updateFrame(node: self.inputPanelContainerNode, frame: CGRect(origin: CGPoint(), size: layout.size))
         self.inputPanelContainerNode.update(size: layout.size, scrollableDistance: max(0.0, maximumInputNodeHeight - layout.standardInputHeight), isExpansionEnabled: isInputExpansionEnabled, transition: transition)
@@ -3749,7 +3736,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     return
                 }
                 // A swipe-dismissal is the one inset jump that must NOT drive the wallpaper. The event is
-                // expensive at its start — it synthesizes the gradient tween and recomposes the pattern —
+                // expensive at its start вЂ” it synthesizes the gradient tween and recomposes the pattern вЂ”
                 // and here that lands in the very runloop turn that commits the dismissal, so the chat
                 // lurches behind the keyboard.
                 //
@@ -3762,7 +3749,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 //
                 // `dismissedInputByDragging` (computed at the top of this pass) is the right question and
                 // is already settled by now: it means the PREVIOUS layout was interactively changing the
-                // input height and this one is not — i.e. this is the release pass, the same pass that
+                // input height and this one is not вЂ” i.e. this is the release pass, the same pass that
                 // carries the >80pt jump. Tap-to-dismiss and keyboard-open still animate.
                 let isSwipeDismissal = self.historyNode.usesCoreListBackend && dismissedInputByDragging
                 if self.context.sharedContext.energyUsageSettings.fullTranslucency && !isSwipeDismissal {
@@ -4414,7 +4401,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         // In overlay chat mode (self.containerNode != nil) historyNodeContainer is
         // reparented out of contentContainerNode (see line ~1299), making the
         // `aboveSubview: historyNodeContainer.view` insertion invalid. Return nil
-        // so callers fall back to CCEPN's clipping path — portal-style transitions
+        // so callers fall back to CCEPN's clipping path вЂ” portal-style transitions
         // are not supported in overlay mode.
         guard self.containerNode == nil else { return nil }
         let parent = self.contentContainerNode.contentNode.view
@@ -4899,8 +4886,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         if canDismiss, let inputHeight = derivedLayoutState.inputNodeHeight, currentLocation.y + (self.keyboardGestureAccessoryHeight ?? 0.0) > validLayout.size.height - inputHeight {
             // This release spent the finger's downward motion on the entity keyboard. Published for the
-            // rest of the touch sequence so the history list — dragged by the SAME finger, and told of
-            // its own release later, in gesture action dispatch — can decline to also fling.
+            // rest of the touch sequence so the history list вЂ” dragged by the SAME finger, and told of
+            // its own release later, in gesture action dispatch вЂ” can decline to also fling.
             self.dismissedInputNodeByCurrentGestureValue = true
             self.upperInputPositionBound = nil
             self.dismissInput()
@@ -4911,7 +4898,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     /// Whether the touch sequence currently being delivered has already had its downward motion claimed
-    /// by an interactive input dismissal — the entity keyboard (this node's own `WindowPanRecognizer`)
+    /// by an interactive input dismissal вЂ” the entity keyboard (this node's own `WindowPanRecognizer`)
     /// or the system keyboard (`Window1`'s).
     ///
     /// Both dismissals are decided in touch DELIVERY, which precedes the gesture action dispatch where a
@@ -4980,11 +4967,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             
             // The composer's chat input STATE is the single source of truth for this handoff (both
             // directions flow through `ChatInputContent`, not a direct node poke), so undo / drafts / send /
-            // state-observers all see one consistent value. OUT: convert the live composer content →
+            // state-observers all see one consistent value. OUT: convert the live composer content в†’
             // `(Document, media, emojiFiles)` to seed the expanded editor. IN: convert the editor's
-            // `(document, media, emojiFiles)` → a `ChatTextInputState` and apply it through the canonical
+            // `(document, media, emojiFiles)` в†’ a `ChatTextInputState` and apply it through the canonical
             // interface-state mutation (the panel SET path then lands it on the node). Media AND custom-emoji
-            // files ride the `ChatInputContent` converters — the emoji files are required so a custom emoji
+            // files ride the `ChatInputContent` converters вЂ” the emoji files are required so a custom emoji
             // round-trips (the editor `Document` carries only fileIds; the file must be re-attached to render).
             let (seedDocument, seedMedia, seedEmojiFiles) = await documentMediaAndEmojiAsync(engine: self.context.engine, fromChatInputContent: textInputPanelNode.inputTextState.content)
             let editorScreen = RichTextAttachmentScreen(
@@ -5545,7 +5532,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                         }
                     }
 
-                    // bubble-up parity: same harvested source + dedupe + ">1 → clear" rule as the text loop,
+                    // bubble-up parity: same harvested source + dedupe + ">1 в†’ clear" rule as the text loop,
                     // applied to this single rich message.
                     var bubbleUpEmojiOrStickersets: [ItemCollectionId] = []
                     for packId in bubbleUpEmojiOrStickersetsById.values {

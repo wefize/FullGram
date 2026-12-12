@@ -261,31 +261,63 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
 
     @objc private func updateOledKeyboard(_ notification: Notification) {
         self.keyboardPresentationId &+= 1
-        guard FullGramExtras.shared.oledKeyboard, notification.name != UIResponder.keyboardDidHideNotification else {
-            self.oledKeyboardOverlay.removeFromSuperview()
-            self.oledKeyboardBase.removeFromSuperview()
+        let info = notification.userInfo
+        guard FullGramExtras.shared.oledKeyboard,
+              notification.name != UIResponder.keyboardDidHideNotification,
+              let end = info?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
+            for view in [self.oledKeyboardBase, self.oledKeyboardOverlay] {
+                view.layer.removeAllAnimations()
+                view.removeFromSuperview()
+            }
             return
         }
-        self.applyOledKeyboard()
-        if notification.name == UIResponder.keyboardWillShowNotification || notification.name == UIResponder.keyboardWillChangeFrameNotification {
-            // UIKit may install the host or replace its content during the same run loop.
-            let presentationId = self.keyboardPresentationId
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.keyboardPresentationId == presentationId else { return }
-                self.applyOledKeyboard()
+
+        let begin = info?[UIResponder.keyboardFrameBeginUserInfoKey] as? CGRect ?? end
+        let changing = notification.name == UIResponder.keyboardWillShowNotification ||
+            notification.name == UIResponder.keyboardWillChangeFrameNotification ||
+            notification.name == UIResponder.keyboardWillHideNotification
+        let duration = (info?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0
+        let curve = (info?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.uintValue ?? 7
+        let presentationId = self.keyboardPresentationId
+        let apply = { [weak self] in
+            guard let self, self.keyboardPresentationId == presentationId,
+                  let host = self.statusBarHost?.keyboardView, let window = host.window else { return }
+            let screen = window.screen.coordinateSpace
+            let target = host.convert(window.convert(end, from: screen), from: window)
+            let startInWindow = window.convert(begin, from: screen)
+            // UIKit may already have set the host's model frame to its final position.
+            // Convert the initial frame through the on-screen layer to avoid moving twice.
+            let start: CGRect
+            if let visibleHost = host.layer.presentation(), let visibleWindow = window.layer.presentation() {
+                start = visibleHost.convert(startInWindow, from: visibleWindow)
+            } else {
+                start = host.convert(startInWindow, from: window)
+            }
+            let layers = [self.oledKeyboardBase, self.oledKeyboardOverlay]
+            UIView.performWithoutAnimation {
+                for view in layers where view.superview !== host {
+                    view.layer.removeAllAnimations()
+                    view.frame = changing ? start : target
+                }
+                host.insertSubview(self.oledKeyboardBase, at: 0)
+                host.addSubview(self.oledKeyboardOverlay)
+            }
+            let move = {
+                for view in layers {
+                    view.frame = target
+                }
+            }
+            if changing && duration > 0 {
+                let options = UIView.AnimationOptions(rawValue: curve << 16)
+                UIView.animate(withDuration: duration, delay: 0, options: [options, .beginFromCurrentState, .allowUserInteraction], animations: move)
+            } else {
+                UIView.performWithoutAnimation(move)
             }
         }
-    }
-
-    private func applyOledKeyboard() {
-        guard let host = self.statusBarHost?.keyboardView else { return }
-        UIView.performWithoutAnimation {
-            for view in [self.oledKeyboardBase, self.oledKeyboardOverlay] {
-                view.frame = host.bounds
-                view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            }
-            host.insertSubview(self.oledKeyboardBase, at: 0)
-            host.addSubview(self.oledKeyboardOverlay)
+        if self.statusBarHost?.keyboardView?.window != nil {
+            apply()
+        } else if changing {
+            DispatchQueue.main.async { apply() }
         }
     }
 
@@ -484,7 +516,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let (window, hostView) = nativeWindowHostView()
         let statusBarHost = ApplicationStatusBarHost(scene: window.windowScene)
         self.statusBarHost = statusBarHost
-        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardDidHideNotification] {
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidChangeFrameNotification, UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(updateOledKeyboard(_:)), name: name, object: nil)
         }
         self.mainWindow = Window1(hostView: hostView, statusBarHost: statusBarHost)
@@ -1802,7 +1834,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             
             Logger.shared.log("App \(self.episodeId)", "Executing low-impact cache reindex in foreground")
             let _ = self.runCacheReindexTasks(lowImpact: true, completion: {
-                Logger.shared.log("App \(self.episodeId)", "Executing low-impact cache reindex in foreground — done")
+                Logger.shared.log("App \(self.episodeId)", "Executing low-impact cache reindex in foreground вЂ” done")
             })
         }
         
@@ -3878,19 +3910,19 @@ private final class FullGramAgreementView: UIView, UIScrollViewDelegate {
         self.accessibilityViewIsModal = true
         let russian = Locale.preferredLanguages.first?.hasPrefix("ru") ?? false
         let title = UILabel()
-        title.text = russian ? "Соглашение FullGram" : "FullGram User Agreement"
+        title.text = russian ? "РЎРѕРіР»Р°С€РµРЅРёРµ FullGram" : "FullGram User Agreement"
         title.font = .preferredFont(forTextStyle: .title2)
         title.adjustsFontForContentSizeCategory = true
         title.numberOfLines = 0
         title.accessibilityTraits.insert(.header)
 
         let sections: [(String, String)] = russian ? [
-            ("О FullGram", "Это соглашение описывает условия использования FullGram и его дополнительных функций. Пользуйтесь приложением законно и уважайте приватность других людей."),
-            ("Безопасность аккаунта", "Храните коды входа, пароли и данные восстановления в тайне. Проверяйте активные сеансы и используйте двухэтапную защиту. FullGram не гарантирует защиту от взлома, фишинга или доступа третьих лиц."),
-            ("Ограничение ответственности", "FullGram предоставляется «как есть». В пределах, допустимых применимым законом, команда FullGram не отвечает за убытки из-за действий третьих лиц, компрометации аккаунта, сбоев сторонних сервисов или утраты данных. Условия не ограничивают права и ответственность, которые нельзя исключить по закону."),
-            ("Визуальные функции", "Кошелёк, карточки Gram и звёзд и кастомные NFT FullGram — элементы оформления. Они не создают и не передают деньги, криптовалюту, Telegram Stars или права на активы. Записи нельзя вывести, обменять или использовать для оплаты."),
-            ("Хранение данных", "Закладки, часть настроек и визуальные балансы хранятся на устройстве. При включённой синхронизации оформление профиля и идентификатор аккаунта могут передаваться серверу FullGram."),
-            ("Принятие", "Кнопка принятия доступна после просмотра всего текста. Версия принятого соглашения сохраняется на этом устройстве.")
+            ("Рћ FullGram", "Р­С‚Рѕ СЃРѕРіР»Р°С€РµРЅРёРµ РѕРїРёСЃС‹РІР°РµС‚ СѓСЃР»РѕРІРёСЏ РёСЃРїРѕР»СЊР·РѕРІР°РЅРёСЏ FullGram Рё РµРіРѕ РґРѕРїРѕР»РЅРёС‚РµР»СЊРЅС‹С… С„СѓРЅРєС†РёР№. РџРѕР»СЊР·СѓР№С‚РµСЃСЊ РїСЂРёР»РѕР¶РµРЅРёРµРј Р·Р°РєРѕРЅРЅРѕ Рё СѓРІР°Р¶Р°Р№С‚Рµ РїСЂРёРІР°С‚РЅРѕСЃС‚СЊ РґСЂСѓРіРёС… Р»СЋРґРµР№."),
+            ("Р‘РµР·РѕРїР°СЃРЅРѕСЃС‚СЊ Р°РєРєР°СѓРЅС‚Р°", "РҐСЂР°РЅРёС‚Рµ РєРѕРґС‹ РІС…РѕРґР°, РїР°СЂРѕР»Рё Рё РґР°РЅРЅС‹Рµ РІРѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёСЏ РІ С‚Р°Р№РЅРµ. РџСЂРѕРІРµСЂСЏР№С‚Рµ Р°РєС‚РёРІРЅС‹Рµ СЃРµР°РЅСЃС‹ Рё РёСЃРїРѕР»СЊР·СѓР№С‚Рµ РґРІСѓС…СЌС‚Р°РїРЅСѓСЋ Р·Р°С‰РёС‚Сѓ. FullGram РЅРµ РіР°СЂР°РЅС‚РёСЂСѓРµС‚ Р·Р°С‰РёС‚Сѓ РѕС‚ РІР·Р»РѕРјР°, С„РёС€РёРЅРіР° РёР»Рё РґРѕСЃС‚СѓРїР° С‚СЂРµС‚СЊРёС… Р»РёС†."),
+            ("РћРіСЂР°РЅРёС‡РµРЅРёРµ РѕС‚РІРµС‚СЃС‚РІРµРЅРЅРѕСЃС‚Рё", "FullGram РїСЂРµРґРѕСЃС‚Р°РІР»СЏРµС‚СЃСЏ В«РєР°Рє РµСЃС‚СЊВ». Р’ РїСЂРµРґРµР»Р°С…, РґРѕРїСѓСЃС‚РёРјС‹С… РїСЂРёРјРµРЅРёРјС‹Рј Р·Р°РєРѕРЅРѕРј, РєРѕРјР°РЅРґР° FullGram РЅРµ РѕС‚РІРµС‡Р°РµС‚ Р·Р° СѓР±С‹С‚РєРё РёР·-Р·Р° РґРµР№СЃС‚РІРёР№ С‚СЂРµС‚СЊРёС… Р»РёС†, РєРѕРјРїСЂРѕРјРµС‚Р°С†РёРё Р°РєРєР°СѓРЅС‚Р°, СЃР±РѕРµРІ СЃС‚РѕСЂРѕРЅРЅРёС… СЃРµСЂРІРёСЃРѕРІ РёР»Рё СѓС‚СЂР°С‚С‹ РґР°РЅРЅС‹С…. РЈСЃР»РѕРІРёСЏ РЅРµ РѕРіСЂР°РЅРёС‡РёРІР°СЋС‚ РїСЂР°РІР° Рё РѕС‚РІРµС‚СЃС‚РІРµРЅРЅРѕСЃС‚СЊ, РєРѕС‚РѕСЂС‹Рµ РЅРµР»СЊР·СЏ РёСЃРєР»СЋС‡РёС‚СЊ РїРѕ Р·Р°РєРѕРЅСѓ."),
+            ("Р’РёР·СѓР°Р»СЊРЅС‹Рµ С„СѓРЅРєС†РёРё", "РљРѕС€РµР»С‘Рє, РєР°СЂС‚РѕС‡РєРё Gram Рё Р·РІС‘Р·Рґ Рё РєР°СЃС‚РѕРјРЅС‹Рµ NFT FullGram вЂ” СЌР»РµРјРµРЅС‚С‹ РѕС„РѕСЂРјР»РµРЅРёСЏ. РћРЅРё РЅРµ СЃРѕР·РґР°СЋС‚ Рё РЅРµ РїРµСЂРµРґР°СЋС‚ РґРµРЅСЊРіРё, РєСЂРёРїС‚РѕРІР°Р»СЋС‚Сѓ, Telegram Stars РёР»Рё РїСЂР°РІР° РЅР° Р°РєС‚РёРІС‹. Р—Р°РїРёСЃРё РЅРµР»СЊР·СЏ РІС‹РІРµСЃС‚Рё, РѕР±РјРµРЅСЏС‚СЊ РёР»Рё РёСЃРїРѕР»СЊР·РѕРІР°С‚СЊ РґР»СЏ РѕРїР»Р°С‚С‹."),
+            ("РҐСЂР°РЅРµРЅРёРµ РґР°РЅРЅС‹С…", "Р—Р°РєР»Р°РґРєРё, С‡Р°СЃС‚СЊ РЅР°СЃС‚СЂРѕРµРє Рё РІРёР·СѓР°Р»СЊРЅС‹Рµ Р±Р°Р»Р°РЅСЃС‹ С…СЂР°РЅСЏС‚СЃСЏ РЅР° СѓСЃС‚СЂРѕР№СЃС‚РІРµ. РџСЂРё РІРєР»СЋС‡С‘РЅРЅРѕР№ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё РѕС„РѕСЂРјР»РµРЅРёРµ РїСЂРѕС„РёР»СЏ Рё РёРґРµРЅС‚РёС„РёРєР°С‚РѕСЂ Р°РєРєР°СѓРЅС‚Р° РјРѕРіСѓС‚ РїРµСЂРµРґР°РІР°С‚СЊСЃСЏ СЃРµСЂРІРµСЂСѓ FullGram."),
+            ("РџСЂРёРЅСЏС‚РёРµ", "РљРЅРѕРїРєР° РїСЂРёРЅСЏС‚РёСЏ РґРѕСЃС‚СѓРїРЅР° РїРѕСЃР»Рµ РїСЂРѕСЃРјРѕС‚СЂР° РІСЃРµРіРѕ С‚РµРєСЃС‚Р°. Р’РµСЂСЃРёСЏ РїСЂРёРЅСЏС‚РѕРіРѕ СЃРѕРіР»Р°С€РµРЅРёСЏ СЃРѕС…СЂР°РЅСЏРµС‚СЃСЏ РЅР° СЌС‚РѕРј СѓСЃС‚СЂРѕР№СЃС‚РІРµ.")
         ] : [
             ("About FullGram", "This agreement covers the use of FullGram and its additional features. Use the app lawfully and respect other people's privacy."),
             ("Account security", "Keep login codes, passwords and recovery details private. Review active sessions and use two-step verification. FullGram does not guarantee protection against account compromise, phishing or third-party access."),
@@ -3930,7 +3962,7 @@ private final class FullGramAgreementView: UIView, UIScrollViewDelegate {
         }
 
         var config = UIButton.Configuration.filled()
-        config.title = russian ? "Принять и продолжить" : "Accept and Continue"
+        config.title = russian ? "РџСЂРёРЅСЏС‚СЊ Рё РїСЂРѕРґРѕР»Р¶РёС‚СЊ" : "Accept and Continue"
         self.acceptButton.configuration = config
         self.acceptButton.translatesAutoresizingMaskIntoConstraints = false
         self.acceptButton.isEnabled = false
