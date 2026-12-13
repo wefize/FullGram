@@ -330,6 +330,69 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     private var disappearingNode: ChatInputNode?
     
     private(set) var textInputPanelNode: ChatTextInputPanelNode?
+    private var fgPanel: FullGramChatActions?
+    private var fgHiddenBack = false
+    private var fgProtectedLayers: [CALayer] = []
+
+    @objc private func fgRefreshPanel() {
+        self.scheduleLayoutTransitionRequest(.immediate)
+    }
+
+    private func fgUpdatePanel(size: CGSize, top: CGFloat, bottom: CGFloat) {
+        guard let controller = self.controller else { return }
+        let prefs = UserDefaults.standard
+        let back = prefs.bool(forKey: "fg.panel.back")
+        if back != self.fgHiddenBack {
+            self.navigationBar?.hidesBackButton = back
+            self.fgHiddenBack = back
+        }
+        let title = controller.chatTitleView
+        let avatar = controller.avatarNode
+        title?.isHidden = prefs.bool(forKey: "fg.panel.title")
+        avatar?.isHidden = prefs.bool(forKey: "fg.panel.avatar")
+        var protected: [CALayer] = []
+        if prefs.bool(forKey: "fg.panel.protect") {
+            if let title { protected.append(title.layer) }
+            if let avatar { protected.append(avatar.layer) }
+            if let pin = self.currentTitleAccessoryPanelNode as? ChatPinnedMessageTitlePanelNode { protected.append(pin.layer) }
+        }
+        for layer in self.fgProtectedLayers where !protected.contains(layer) { setLayerCaptureProtected(layer, false) }
+        for layer in protected where !self.fgProtectedLayers.contains(layer) { setLayerCaptureProtected(layer, true) }
+        self.fgProtectedLayers = protected
+        guard prefs.bool(forKey: "fg.panel.enabled"), self.chatPresentationInterfaceState.chatLocation.peerId != nil else {
+            self.fgPanel?.removeFromSuperview()
+            self.fgPanel = nil
+            return
+        }
+        let panel = self.fgPanel ?? FullGramChatActions(frame: .zero)
+        if self.fgPanel == nil {
+            self.fgPanel = panel
+            self.view.addSubview(panel)
+            panel.performAction = { [weak self] id in
+                guard let self else { return }
+                switch id {
+                case "first": self.historyNode.scrollToStartOfHistory()
+                case "map": self.controller?.presentLocationPicker()
+                case "ghost":
+                    do {
+                        try self.context.account.network.fullGramGhostMode.update { settings in
+                            let enable = !settings.allEnabled
+                            settings.setAllEnabled(enable)
+                        }
+                    } catch { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+                case "shield":
+                    prefs.set(!prefs.bool(forKey: "fg.panel.protect"), forKey: "fg.panel.protect")
+                default: return
+                }
+                self.fgRefreshPanel()
+            }
+        }
+        let theme = self.chatPresentationInterfaceState.theme
+        panel.frame = CGRect(x: 0, y: top, width: size.width, height: max(0, bottom - top))
+        panel.refresh(dark: theme.overallDarkAppearance, accent: theme.list.itemAccentColor, ghost: self.context.account.network.fullGramGhostMode.current.allEnabled)
+        self.view.bringSubviewToFront(panel)
+    }
+
     private var fullGramPluginCommandBar: FullGramPluginCommandBarView?
     private var fullGramFormattingBar: FullGramFormattingBarView?
     
@@ -1351,7 +1414,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     
     override func didLoad() {
         super.didLoad()
-        
+        NotificationCenter.default.addObserver(self, selector: #selector(fgRefreshPanel), name: Notification.Name("fg.panel.changed"), object: nil)
+
         let recognizer = WindowPanRecognizer(target: nil, action: nil)
         recognizer.cancelsTouchesInView = false
         recognizer.delaysTouchesBegan = false
@@ -1982,7 +2046,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         // The container lays panels out in append order (`orderIndex` only takes part in `Panel ==`),
         // so appending the bot bar before the title accessory panel is what puts it above the pinned bar.
-        if !hideTopPanels, let managingBotPanelNode = managingBotTitlePanelForChatPresentationInterfaceState(self.chatPresentationInterfaceState, context: self.context, displayedTitlePanel: titleAccessoryPanelNode, currentPanel: self.currentManagingBotTitlePanelNode, interfaceInteraction: self.interfaceInteraction) {
+        if titleAccessoryPanelNode is ChatPinnedMessageTitlePanelNode && UserDefaults.standard.bool(forKey: "fg.panel.pin") {
+            titleAccessoryPanelNode = nil
+        }
+        if !hideTopPanels, !UserDefaults.standard.bool(forKey: "fg.panel.bot"), let managingBotPanelNode = managingBotTitlePanelForChatPresentationInterfaceState(self.chatPresentationInterfaceState, context: self.context, displayedTitlePanel: titleAccessoryPanelNode, currentPanel: self.currentManagingBotTitlePanelNode, interfaceInteraction: self.interfaceInteraction) {
             self.currentManagingBotTitlePanelNode = managingBotPanelNode
             headerPanels.append(HeaderPanelContainerComponent.Panel(
                 key: "managingBot",
@@ -3125,6 +3192,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         self.updateHistoryScrollLock()
         
+        self.fgUpdatePanel(size: layout.size, top: max(navigationBarHeight, insets.top) + 6, bottom: min(inputPanelFrame?.minY ?? layout.size.height, layout.size.height - containerInsets.bottom - inputPanelsHeight) - 8)
         let navigateButtonsSize = self.navigateButtons.updateLayout(transition: transition)
         var navigateButtonsMinY = layout.size.height - containerInsets.bottom - inputPanelsHeight - navigateButtonsSize.height - 20.0
         if let inputPanelFrame, let textInputPanelNode = self.inputPanelNode as? ChatTextInputPanelNode, let floatingControlFrame = textInputPanelNode.floatingControlFrame {
@@ -6641,6 +6709,172 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     func setVideoRecorder(backgroundView: UIView?) {
         if let backgroundView {
             self.wrappingNode.contentNode.view.insertSubview(backgroundView, belowSubview: self.inputPanelContainerNode.view)
+        }
+    }
+}
+
+private final class FullGramChatActions: UIView {
+    var performAction: ((String) -> Void)?
+    private let prefs = UserDefaults.standard
+    private let items = [("ghost", "eye.slash", "Режим призрака"), ("first", "arrow.up.to.line", "В начало чата"), ("shield", "lock", "Защита снимков"), ("map", "mappin.and.ellipse", "Выбрать точку на карте")]
+    private var controls: [UIButton] = []
+    private let editor = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+    private var sliders: [UISlider] = []
+    private var values: [UILabel] = []
+    private var dragOrigin = CGPoint.zero
+    private var editingPositions = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        for (index, item) in items.enumerated() {
+            let button = UIButton(type: .custom)
+            button.tag = index
+            button.accessibilityLabel = item.2
+            button.setImage(UIImage(systemName: item.1), for: .normal)
+            button.addTarget(self, action: #selector(tap(_:)), for: .touchUpInside)
+            let hold = UILongPressGestureRecognizer(target: self, action: #selector(moveButton(_:)))
+            hold.minimumPressDuration = 0.35
+            button.addGestureRecognizer(hold)
+            controls.append(button)
+            addSubview(button)
+        }
+        editor.clipsToBounds = true
+        editor.layer.cornerRadius = 24
+        editor.isHidden = true
+        addSubview(editor)
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 6
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        editor.contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: editor.contentView.topAnchor, constant: 12),
+            stack.bottomAnchor.constraint(equalTo: editor.contentView.bottomAnchor, constant: -12),
+            stack.leadingAnchor.constraint(equalTo: editor.contentView.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: editor.contentView.trailingAnchor, constant: -16)
+        ])
+        func caption(_ text: String) -> UILabel {
+            let label = UILabel()
+            label.font = .systemFont(ofSize: 15, weight: .semibold)
+            label.text = text
+            label.textAlignment = .center
+            label.adjustsFontSizeToFitWidth = true
+            return label
+        }
+        let reset = UIButton(type: .system)
+        reset.setTitle("Сбросить", for: .normal)
+        reset.addTarget(self, action: #selector(resetSize), for: .touchUpInside)
+        let close = UIButton(type: .system)
+        close.setImage(UIImage(systemName: "chevron.down"), for: .normal)
+        close.accessibilityLabel = "Готово"
+        close.addTarget(self, action: #selector(closeEditor), for: .touchUpInside)
+        let head = UIStackView(arrangedSubviews: [reset,caption("Размер кнопок"),close])
+        stack.addArrangedSubview(head)
+        close.widthAnchor.constraint(equalTo: reset.widthAnchor).isActive = true
+        let hint = caption("Перетащите кнопку в нужное место")
+        hint.textColor = .secondaryLabel
+        hint.font = .systemFont(ofSize: 13, weight: .medium)
+        stack.addArrangedSubview(hint)
+        for (i,name) in ["Ширина","Высота"].enumerated() {
+            let slider = UISlider()
+            slider.minimumValue = 28
+            slider.maximumValue = 80
+            slider.tag = i
+            slider.accessibilityLabel = name
+            slider.addTarget(self, action: #selector(resize(_:)), for: .valueChanged)
+            let value = caption("28")
+            value.widthAnchor.constraint(equalToConstant: 30).isActive = true
+            let row = UIStackView(arrangedSubviews: [caption(name),slider,value])
+            row.spacing = 10
+            stack.addArrangedSubview(row)
+            values.append(value)
+            sliders.append(slider)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let target = super.hitTest(point, with: event)
+        return target === self ? nil : target
+    }
+
+    private func dimension(_ i: Int) -> CGFloat {
+        CGFloat(min(80, max(28, prefs.integer(forKey: i == 0 ? "fg.panel.width" : "fg.panel.height"))))
+    }
+
+    func refresh(dark: Bool, accent: UIColor, ghost: Bool) {
+        overrideUserInterfaceStyle = dark ? .dark : .light
+        tintColor = accent
+        for button in controls {
+            let id = items[button.tag].0
+            button.isHidden = !(prefs.object(forKey: "fg.panel." + id) as? Bool ?? (id != "map"))
+            let on = id == "ghost" ? ghost : (id == "shield" && prefs.bool(forKey: "fg.panel.protect"))
+            button.backgroundColor = on ? accent : (dark ? .black : .white)
+            button.tintColor = on || dark ? .white : .black
+            button.accessibilityTraits = on ? [.button, .selected] : .button
+        }
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let w = dimension(0), h = dimension(1)
+        for i in 0...1 {
+            values[i].text = String(Int(dimension(i)))
+            sliders[i].value = Float(dimension(i))
+        }
+        editor.frame = CGRect(x: 10, y: max(0,bounds.height - 156), width: max(0,bounds.width - 20), height: 156)
+        let visible = controls.filter { !$0.isHidden }
+        let room = max(0, bounds.height - (editingPositions ? 164 : 0))
+        let step = min(h + 8, max(0, room - h) / CGFloat(max(1,visible.count - 1)))
+        let y = max(0, (room - h - CGFloat(max(0,visible.count - 1)) * step) * 0.62)
+        for (i, button) in visible.enumerated() {
+            var origin = CGPoint(x: max(0,bounds.width - w - 10), y: y + CGFloat(i) * step)
+            if let pos = prefs.array(forKey: "fg.panel.pos." + items[button.tag].0) as? [Double], pos.count == 2 {
+                origin = CGPoint(x: CGFloat(pos[0]) * max(0,bounds.width - w), y: CGFloat(pos[1]) * max(0,bounds.height - h))
+            }
+            button.frame = CGRect(origin: origin, size: CGSize(width: w, height: h))
+            button.layer.cornerRadius = min(w,h) / 2
+            button.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: min(28,min(w,h)*0.49), weight: .medium), forImageIn: .normal)
+        }
+    }
+
+    @objc private func tap(_ button: UIButton) {
+        if !editingPositions { performAction?(items[button.tag].0) }
+    }
+    @objc private func resize(_ slider: UISlider) {
+        prefs.set(Int(slider.value.rounded()), forKey: slider.tag == 0 ? "fg.panel.width" : "fg.panel.height")
+        setNeedsLayout()
+    }
+    @objc private func resetSize() {
+        for item in items { prefs.removeObject(forKey: "fg.panel.pos." + item.0) }
+        prefs.removeObject(forKey: "fg.panel.width")
+        prefs.removeObject(forKey: "fg.panel.height")
+        setNeedsLayout()
+    }
+    @objc private func closeEditor() {
+        editingPositions = false
+        editor.isHidden = true
+        setNeedsLayout()
+    }
+    @objc private func moveButton(_ gesture: UILongPressGestureRecognizer) {
+        guard let button = gesture.view as? UIButton else { return }
+        let point = gesture.location(in: self)
+        if gesture.state == .began {
+            dragOrigin = CGPoint(x: point.x - button.frame.minX, y: point.y - button.frame.minY)
+            editingPositions = true
+            editor.isHidden = false
+            setNeedsLayout()
+        } else if gesture.state == .changed {
+            let dx = max(1,bounds.width - button.bounds.width)
+            let dy = max(1,bounds.height - button.bounds.height)
+            let x = min(dx,max(0,point.x - dragOrigin.x))
+            let y = min(dy,max(0,point.y - dragOrigin.y))
+            button.frame.origin = CGPoint(x: x, y: y)
+            prefs.set([Double(x/dx),Double(y/dy)], forKey: "fg.panel.pos." + items[button.tag].0)
+            bringSubviewToFront(button)
+            bringSubviewToFront(editor)
         }
     }
 }

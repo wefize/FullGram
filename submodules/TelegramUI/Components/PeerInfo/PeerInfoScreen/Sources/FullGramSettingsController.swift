@@ -168,6 +168,7 @@ public enum FullGramCategory: Int32, CaseIterable {
     case security = 1
     case other = 2
     case profileAndBalances = 6
+    case interfaceOptions = 7
     case mediaAndAudio = 3
     case plugins = 4
     case aiAssistant = 5
@@ -182,6 +183,8 @@ public enum FullGramCategory: Int32, CaseIterable {
             return "Основное"
         case .profileAndBalances:
             return "Номер, юзернейм и балансы"
+        case .interfaceOptions:
+            return "Панели и быстрые действия"
         case .mediaAndAudio:
             return "Медиа и Аудио"
         case .plugins:
@@ -199,6 +202,8 @@ public enum FullGramCategory: Int32, CaseIterable {
             return FullGramSettingsIcons.symbol("lock.shield.fill", color: UIColor(rgb: 0xFF9500))
         case .other:
             return FullGramSettingsIcons.symbol("gearshape.fill", color: UIColor(rgb: 0x8E8E93))
+        case .interfaceOptions:
+            return FullGramSettingsIcons.symbol("slider.horizontal.3", color: UIColor(rgb: 0x9736F7))
         case .profileAndBalances:
             return FullGramSettingsIcons.symbol("person.crop.circle.fill", color: UIColor(rgb: 0x9736F7))
         case .mediaAndAudio:
@@ -633,6 +638,13 @@ public func fullGramSettingsController(context: AccountContext) -> ViewControlle
                 pushControllerImpl?(fullGramSecurityCategoryController(context: context))
             case .other:
                 pushControllerImpl?(fullGramOtherCategoryController(context: context))
+            case .interfaceOptions:
+                let page = FullGramPanelSettings(style: .insetGrouped)
+                let nav = UINavigationController(rootViewController: page)
+                let theme = context.sharedContext.currentPresentationData.with { $0.theme }
+                nav.overrideUserInterfaceStyle = theme.overallDarkAppearance ? .dark : .light
+                nav.view.tintColor = theme.list.itemAccentColor
+                context.sharedContext.applicationBindings.presentNativeController(nav)
             case .profileAndBalances:
                 pushControllerImpl?(fullGramEconomyHubController(context: context))
             case .mediaAndAudio:
@@ -5393,4 +5405,91 @@ func fullGramAutoResponderController(context: AccountContext) -> ViewController 
         controller.present(vc, animated: true)
     }
     return controller
+}
+
+private final class FullGramPanelSettings: UITableViewController {
+    private let sections: [(String, [(String,String)], String)] = [
+        ("Нижняя панель", [("contacts","Скрыть контакты"),("calls","Скрыть звонки"),("news","Скрыть новости"),("labels","Скрыть подписи"),("wide","Широкая панель"),("barWidth","Ширина"),("barHeight","Высота")], "Размеры применяются к плавающей панели. В широком режиме панель занимает всю доступную ширину."),
+        ("Шапка чата", [("back","Скрыть кнопку назад"),("title","Скрыть имя и статус"),("avatar","Скрыть аватарку"),("pin","Скрыть закреплённые сообщения"),("bot","Скрыть бизнес-бота")], "Вернуться к чатам можно свайпом от левого края."),
+        ("Быстрые действия", [("enabled","Кнопки в чате"),("ghost","Режим призрака"),("first","В начало чата"),("shield","Скрывать данные на снимках"),("map","Выбрать точку на карте"),("reset","Сбросить размер и позиции")], "Удерживайте кнопку в чате, чтобы переместить её или изменить размер. Кнопка с замком скрывает на снимках имя, статус, аватарку и закреплённое сообщение."),
+        ("Моё устройство", [("alias","Своя подпись устройства")], "Подпись видна только здесь, в разделе «Устройства».")
+    ]
+    private let prefs = UserDefaults.standard
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Панели и действия"
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
+        if FullGramExtras.shared.oledMode { tableView.backgroundColor = .black }
+        tableView.rowHeight = 56
+    }
+    @objc private func done() { dismiss(animated: true) }
+    override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].1.count }
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { sections[section].0 }
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { sections[section].2 }
+    private func key(_ path: IndexPath) -> String { "fg.panel." + sections[path.section].1[path.row].0 }
+    private func changed() {
+        NotificationCenter.default.post(name: Notification.Name("fg.panel.changed"), object: nil)
+    }
+    override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+        let (id, name) = sections[path.section].1[path.row]
+        let k = key(path)
+        cell.textLabel?.text = name
+        cell.textLabel?.numberOfLines = 2
+        cell.textLabel?.font = .systemFont(ofSize: 16)
+        cell.selectionStyle = .none
+        if id == "alias" {
+            cell.detailTextLabel?.text = prefs.string(forKey: k)
+            cell.accessoryType = .disclosureIndicator
+        } else if id == "reset" {
+            cell.textLabel?.textColor = view.tintColor
+        } else if id == "barWidth" || id == "barHeight" {
+            let slider = UISlider(frame: CGRect(x: 0, y: 0, width: 140, height: 36))
+            slider.minimumValue = id == "barWidth" ? 65 : 56
+            slider.maximumValue = id == "barWidth" ? 100 : 80
+            slider.value = Float(prefs.object(forKey: k) as? Int ?? (id == "barWidth" ? 100 : 64))
+            slider.isEnabled = id != "barWidth" || !prefs.bool(forKey: "fg.panel.wide")
+            slider.accessibilityLabel = name
+            let render: (Float) -> Void = { [weak cell] v in
+                cell?.textLabel?.text = name + " " + String(Int(v.rounded())) + (id == "barWidth" ? "%" : "")
+            }
+            render(slider.value)
+            slider.addAction(UIAction { [weak slider, weak self] _ in
+                guard let slider, let self else { return }
+                self.prefs.set(Int(slider.value.rounded()), forKey: k)
+                render(slider.value)
+                self.changed()
+            }, for: .valueChanged)
+            cell.accessoryView = slider
+        } else {
+            let toggle = UISwitch()
+            toggle.isOn = prefs.object(forKey: k) as? Bool ?? ["ghost","first","shield"].contains(id)
+            toggle.addAction(UIAction { [weak self, weak toggle] _ in
+                guard let self, let toggle else { return }
+                self.prefs.set(toggle.isOn, forKey: k)
+                self.changed()
+                if id == "wide" { self.tableView.reloadData() }
+            }, for: .valueChanged)
+            cell.accessoryView = toggle
+        }
+        return cell
+    }
+    override func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
+        let k = key(path)
+        if k == "fg.panel.reset" {
+            for id in ["width","height","pos.ghost","pos.first","pos.shield","pos.map"] { prefs.removeObject(forKey: "fg.panel." + id) }
+            changed()
+        } else if k == "fg.panel.alias" {
+            let alert = UIAlertController(title: "Подпись устройства", message: "Очистите поле, чтобы вернуть стандартное название.", preferredStyle: .alert)
+            alert.addTextField { [weak self] field in field.text = self?.prefs.string(forKey: k) }
+            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Сохранить", style: .default) { [weak self, weak alert] _ in
+                let value = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                self?.prefs.set(String(value.prefix(40)), forKey: k)
+                self?.tableView.reloadData()
+            })
+            present(alert, animated: true)
+        }
+    }
 }

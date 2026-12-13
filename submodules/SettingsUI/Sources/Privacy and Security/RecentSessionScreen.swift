@@ -511,7 +511,11 @@ private final class RecentSessionSheetContent: CombinedComponent {
             
             switch component.subject {
             case let .session(session):
-                titleString = session.deviceModel
+                if session.isCurrent, let alias = UserDefaults.standard.string(forKey: "fg.panel.alias"), !alias.isEmpty {
+                    titleString = alias
+                } else {
+                    titleString = session.deviceModel
+                }
                 if session.isCurrent {
                     subtitleText = .plain(NSAttributedString(string: strings.Presence_online, font: Font.regular(15.0), textColor: theme.actionSheet.controlAccentColor))
                 } else {
@@ -523,7 +527,7 @@ private final class RecentSessionSheetContent: CombinedComponent {
                 var appVersion = session.appVersion
                 appVersion = appVersion.replacingOccurrences(of: "APPSTORE", with: "").replacingOccurrences(of: "BETA", with: "Beta").trimmingTrailingSpaces()
                 applicationTitle = strings.AuthSessions_View_Application
-                applicationString =  "\(session.appName) \(appVersion)"
+                applicationString = "\(session.isCurrent ? "Fullgram" : session.appName) \(appVersion)"
                 ipString = nil
                 dateString = nil
                 locationString = session.country

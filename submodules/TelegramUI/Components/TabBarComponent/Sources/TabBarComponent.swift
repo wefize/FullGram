@@ -500,6 +500,10 @@ public final class TabBarComponent: Component {
     public let isCompact: Bool
     /// A horizontal regular bar takes iOS 27's portrait tab bar layout (`tabBarSystemItemsLayout`); without it, its
     /// items share the available width (`tabBarItemsLayout`), as where iOS would switch to its wide bar.
+    private let fgNoLabels = UserDefaults.standard.bool(forKey: "fg.panel.labels")
+    private let fgWide = UserDefaults.standard.bool(forKey: "fg.panel.wide")
+    private let fgWidth = UserDefaults.standard.integer(forKey: "fg.panel.barWidth")
+    private let fgHeight = UserDefaults.standard.integer(forKey: "fg.panel.barHeight")
     public let usesSystemLayout: Bool
 
     public init(
@@ -529,6 +533,7 @@ public final class TabBarComponent: Component {
     }
     
     public static func ==(lhs: TabBarComponent, rhs: TabBarComponent) -> Bool {
+        if lhs.fgNoLabels != rhs.fgNoLabels || lhs.fgWide != rhs.fgWide || lhs.fgWidth != rhs.fgWidth || lhs.fgHeight != rhs.fgHeight { return false }
         if lhs.theme !== rhs.theme {
             return false
         }
@@ -956,13 +961,29 @@ public final class TabBarComponent: Component {
             } else {
                 itemsLayout = tabBarItemsLayout(axis: component.axis, isCompact: component.isCompact, unboundItemWidths: titleWidths.map { $0 + 10.0 * 2.0 }, availableLength: availableLength)
             }
-            let tabsSize = itemsLayout.size
+            var tabsSize = itemsLayout.size
+            if component.axis == .horizontal && !component.isCompact && search?.isActive != true {
+                if component.fgWide || component.fgWidth > 0 {
+                    let fraction = component.fgWide ? 1 : CGFloat(max(65, min(100, component.fgWidth))) / 100
+                    let minimum = CGFloat(component.items.count) * 44 + 8
+                    tabsSize.width = min(availableLength, max(minimum, availableLength * fraction))
+                }
+                if component.fgHeight > 0 {
+                    tabsSize.height = CGFloat(min(80, max(56, component.fgHeight)))
+                }
+            }
 
             var selectedItemFrame: CGRect?
             for index in 0 ..< component.items.count {
                 let item = component.items[index]
                 
                 var itemFrame = itemsLayout.itemFrames[index]
+                if tabsSize != itemsLayout.size {
+                    let scale = tabsSize.width / max(1, itemsLayout.size.width)
+                    itemFrame.origin.x *= scale
+                    itemFrame.size.width *= scale
+                    itemFrame.size.height += tabsSize.height - itemsLayout.size.height
+                }
                 let itemSize = itemFrame.size
                 
                 let itemView: ComponentView<Empty>
@@ -997,7 +1018,7 @@ public final class TabBarComponent: Component {
                         item: item,
                         theme: component.theme,
                         isSearchActive: search?.isActive == true,
-                        showsTitle: !component.isCompact,
+                        showsTitle: !component.isCompact && !component.fgNoLabels,
                         isSelected: false,
                         tintSelectedItem: component.tintSelectedItem,
                         isSystemLayout: isSystemLayout,
@@ -1012,7 +1033,7 @@ public final class TabBarComponent: Component {
                         item: item,
                         theme: component.theme,
                         isSearchActive: search?.isActive == true,
-                        showsTitle: !component.isCompact,
+                        showsTitle: !component.isCompact && !component.fgNoLabels,
                         isSelected: true,
                         tintSelectedItem: component.tintSelectedItem,
                         isSystemLayout: isSystemLayout,
