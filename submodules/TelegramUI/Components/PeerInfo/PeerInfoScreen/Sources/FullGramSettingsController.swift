@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import MapKit
 import UniformTypeIdentifiers
 import QuickLook
 import AVFoundation
@@ -168,6 +169,7 @@ public enum FullGramCategory: Int32, CaseIterable {
     case security = 1
     case other = 2
     case profileAndBalances = 6
+    case interfaceOptions = 7
     case mediaAndAudio = 3
     case plugins = 4
     case aiAssistant = 5
@@ -182,6 +184,8 @@ public enum FullGramCategory: Int32, CaseIterable {
             return "Основное"
         case .profileAndBalances:
             return "Номер, юзернейм и балансы"
+        case .interfaceOptions:
+            return "Панели и быстрые действия"
         case .mediaAndAudio:
             return "Медиа и Аудио"
         case .plugins:
@@ -199,6 +203,8 @@ public enum FullGramCategory: Int32, CaseIterable {
             return FullGramSettingsIcons.symbol("lock.shield.fill", color: UIColor(rgb: 0xFF9500))
         case .other:
             return FullGramSettingsIcons.symbol("gearshape.fill", color: UIColor(rgb: 0x8E8E93))
+        case .interfaceOptions:
+            return FullGramSettingsIcons.symbol("slider.horizontal.3", color: UIColor(rgb: 0x9736F7))
         case .profileAndBalances:
             return FullGramSettingsIcons.symbol("person.crop.circle.fill", color: UIColor(rgb: 0x9736F7))
         case .mediaAndAudio:
@@ -633,6 +639,13 @@ public func fullGramSettingsController(context: AccountContext) -> ViewControlle
                 pushControllerImpl?(fullGramSecurityCategoryController(context: context))
             case .other:
                 pushControllerImpl?(fullGramOtherCategoryController(context: context))
+            case .interfaceOptions:
+                let page = FullGramPanelSettings(style: .insetGrouped)
+                let nav = UINavigationController(rootViewController: page)
+                let theme = context.sharedContext.currentPresentationData.with { $0.theme }
+                nav.overrideUserInterfaceStyle = (FullGramExtras.shared.oledMode || theme.overallDarkAppearance) ? .dark : .light
+                nav.view.tintColor = theme.list.itemAccentColor
+                context.sharedContext.applicationBindings.presentNativeController(nav)
             case .profileAndBalances:
                 pushControllerImpl?(fullGramEconomyHubController(context: context))
             case .mediaAndAudio:
@@ -715,6 +728,9 @@ public func fullGramSettingsController(context: AccountContext) -> ViewControlle
 }
 
 private struct FullGramPrivacyCategoryArguments {
+    let changeLocation: (Bool) -> Void
+    let chooseLocation: () -> Void
+    let editDevice: () -> Void
     let openGhostMode: () -> Void
     let openPrivateMode: () -> Void
     let openActivityAndTraces: () -> Void
@@ -732,6 +748,13 @@ private enum FullGramPrivacyCategoryEntry: ItemListNodeEntry {
     case anonymousStories(Bool)
     case downloadStories(Bool)
     case storiesInfo(String)
+    case locationHeader
+    case customLocation(Bool)
+    case choosePoint(String)
+    case locationInfo
+    case deviceHeader
+    case deviceName(String)
+    case deviceInfo
 
     var section: ItemListSectionId {
         switch self {
@@ -741,6 +764,8 @@ private enum FullGramPrivacyCategoryEntry: ItemListNodeEntry {
             return 1
         case .storiesHeader, .anonymousStories, .downloadStories, .storiesInfo:
             return 2
+        case .locationHeader, .customLocation, .choosePoint, .locationInfo: return 3
+        case .deviceHeader, .deviceName, .deviceInfo: return 4
         }
     }
 
@@ -754,6 +779,13 @@ private enum FullGramPrivacyCategoryEntry: ItemListNodeEntry {
         case .anonymousStories: return 11
         case .downloadStories: return 12
         case .storiesInfo: return 13
+        case .locationHeader: return 14
+        case .customLocation: return 15
+        case .choosePoint: return 16
+        case .locationInfo: return 17
+        case .deviceHeader: return 18
+        case .deviceName: return 19
+        case .deviceInfo: return 20
         }
     }
 
@@ -773,6 +805,10 @@ private enum FullGramPrivacyCategoryEntry: ItemListNodeEntry {
             return a == b
         case let (.downloadStories(a), .downloadStories(b)):
             return a == b
+        case (.locationHeader, .locationHeader), (.locationInfo, .locationInfo), (.deviceHeader, .deviceHeader), (.deviceInfo, .deviceInfo):
+            return true
+        case let (.customLocation(a), .customLocation(b)): return a == b
+        case let (.choosePoint(a), .choosePoint(b)), let (.deviceName(a), .deviceName(b)): return a == b
         case let (.storiesInfo(a), .storiesInfo(b)):
             return a == b
         default:
@@ -835,6 +871,20 @@ private enum FullGramPrivacyCategoryEntry: ItemListNodeEntry {
                 disclosureStyle: .arrow,
                 action: arguments.openDeleted
             )
+        case .locationHeader:
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: "ГЕОЛОКАЦИЯ", sectionId: self.section)
+        case let .customLocation(enabled):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Подменять мою геолокацию", value: enabled, sectionId: self.section, style: .blocks, updated: arguments.changeLocation)
+        case let .choosePoint(label):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Выбрать на карте", label: label, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: arguments.chooseLocation)
+        case .locationInfo:
+            return ItemListTextItem(presentationData: presentationData, text: .plain("Выбранная точка заменяет текущую геопозицию при разовой отправке в чат. Трансляция в реальном времени показывает настоящее местоположение."), sectionId: self.section)
+        case .deviceHeader:
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: "МОЁ УСТРОЙСТВО", sectionId: self.section)
+        case let .deviceName(label):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Название устройства", label: label, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: arguments.editDevice)
+        case .deviceInfo:
+            return ItemListTextItem(presentationData: presentationData, text: .plain("После перезапуска в поле модели устройства Telegram получит только выбранное название. Оставьте поле пустым, чтобы вернуть стандартную модель."), sectionId: self.section)
         case let .storiesHeader(text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .anonymousStories(value):
@@ -856,7 +906,40 @@ func fullGramPrivacyCategoryController(context: AccountContext) -> ViewControlle
         extrasTick.set(tickCounter.modify { $0 + 1 })
     }
 
+    let prefs = UserDefaults.standard
+    let refresh: () -> Void = { extrasTick.set(tickCounter.modify { $0 + 1 }) }
     let arguments = FullGramPrivacyCategoryArguments(
+        changeLocation: { enabled in
+            prefs.set(enabled, forKey: "fg.panel.overrideLocation")
+            refresh()
+        },
+        chooseLocation: {
+            let picker = FullGramPointPicker()
+            picker.savePoint = { point in
+                prefs.set([point.latitude, point.longitude], forKey: "fg.panel.coordinates")
+                refresh()
+            }
+            let nav = UINavigationController(rootViewController: picker)
+            let theme = context.sharedContext.currentPresentationData.with { $0.theme }
+            nav.overrideUserInterfaceStyle = (FullGramExtras.shared.oledMode || theme.overallDarkAppearance) ? .dark : .light
+            nav.view.tintColor = theme.list.itemAccentColor
+            context.sharedContext.applicationBindings.presentNativeController(nav)
+        },
+        editDevice: {
+            let alert = UIAlertController(title: "Название устройства", message: "Название будет видно на других устройствах вашего аккаунта. Пустое поле возвращает стандартную модель.", preferredStyle: .alert)
+            alert.addTextField { field in
+                field.placeholder = "Например, Личный"
+                field.text = prefs.string(forKey: "fg.device.publicLabel")
+            }
+            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Сохранить", style: .default) { [weak alert] _ in
+                guard let text = alert?.textFields?.first?.text else { return }
+                let value = text.components(separatedBy: .controlCharacters).joined().trimmingCharacters(in: .whitespacesAndNewlines)
+                prefs.set(String(value.prefix(32)), forKey: "fg.device.publicLabel")
+                refresh()
+            })
+            context.sharedContext.applicationBindings.presentNativeController(alert)
+        },
         openGhostMode: {
             pushControllerImpl?(fullGramGhostModeController(context: context))
         },
@@ -880,7 +963,7 @@ func fullGramPrivacyCategoryController(context: AccountContext) -> ViewControlle
     let signal = combineLatest(context.sharedContext.presentationData, store.signal, extrasTick.get())
     |> deliverOnMainQueue
     |> map { presentationData, settings, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let entries: [FullGramPrivacyCategoryEntry] = [
+        var entries: [FullGramPrivacyCategoryEntry] = [
             .ghostModeLink(presentationData.theme, settings.isActive),
             .privateModeLink(presentationData.theme, FullGramExtras.shared.privateMode),
             .activityAndTracesLink(presentationData.theme),
@@ -890,6 +973,18 @@ func fullGramPrivacyCategoryController(context: AccountContext) -> ViewControlle
             .downloadStories(FullGramExtras.shared.allowStoryDownload),
             .storiesInfo("Анонимный просмотр скрывает ваш просмотр историй от автора (не отправляет статус прочтения). Скачивание позволяет сохранять любые фото и видео из историй в галерею без Premium и даже при запрете сохранения.")
         ]
+
+        let enabled = prefs.bool(forKey: "fg.panel.overrideLocation")
+        entries.append(.locationHeader)
+        entries.append(.customLocation(enabled))
+        if enabled {
+            let point = prefs.array(forKey: "fg.panel.coordinates") as? [Double] ?? []
+            entries.append(.choosePoint(point.count == 2 ? String(format: "%.4f, %.4f", point[0], point[1]) : "Не выбрано"))
+        }
+        entries.append(.locationInfo)
+        entries.append(.deviceHeader)
+        entries.append(.deviceName(prefs.string(forKey: "fg.device.publicLabel") ?? ""))
+        entries.append(.deviceInfo)
 
         let controllerState = ItemListControllerState(
             presentationData: ItemListPresentationData(presentationData),
@@ -5393,4 +5488,177 @@ func fullGramAutoResponderController(context: AccountContext) -> ViewController 
         controller.present(vc, animated: true)
     }
     return controller
+}
+
+private final class FullGramPanelSettings: UITableViewController {
+    var showActions = false
+    private lazy var sections: [(String, [(String,String)], String)] = self.showActions ? [
+        ("Быстрые действия", [("enabled","Кнопки в чате"),("ghost","Режим призрака"),("first","В начало чата"),("shield","Скрывать данные на снимках"),("left","Перенести кнопки на левую сторону экрана"),("vertical","Позиция"),("edge","Отступ"),("width","Ширина"),("height","Высота"),("reset","Сбросить размер и положение")], "Позиция по высоте от 0 % вверху до 100 % внизу. Отступ задаёт расстояние от выбранного края. Замок скрывает на снимках имя, статус, аватарку и закреплённое сообщение."),
+    ] : [
+        ("Кнопки в чате", [("actions","Настроить быстрые действия")], "Включение, выбор кнопок, ширина и высота."),
+        ("Нижняя панель", [("contacts","Скрыть контакты"),("calls","Скрыть звонки"),("news","Скрыть новости"),("labels","Скрыть подписи"),("wide","Широкая панель"),("barWidth","Ширина"),("barHeight","Высота")], "Минимальная ширина зависит от числа вкладок. При высоте меньше 56 подписи скрываются. В широком режиме панель занимает всю доступную ширину."),
+        ("Шапка чата", [("back","Скрыть кнопку назад"),("title","Скрыть имя и статус"),("avatar","Скрыть аватарку"),("pin","Скрыть закреплённые сообщения"),("bot","Скрыть бизнес-бота")], "Вернуться к чатам можно свайпом от левого края."),
+    ]
+    private let prefs = UserDefaults.standard
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = showActions ? "Быстрые действия" : "Панели и действия"
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
+        if FullGramExtras.shared.oledMode {
+            tableView.backgroundColor = .black
+            let appearance = UINavigationBarAppearance()
+            appearance.configureWithOpaqueBackground()
+            appearance.backgroundColor = .black
+            appearance.shadowColor = .clear
+            navigationItem.standardAppearance = appearance
+            navigationItem.scrollEdgeAppearance = appearance
+            navigationItem.compactAppearance = appearance
+        }
+        if FullGramExtras.shared.hideListSeparators { tableView.separatorStyle = .none }
+        tableView.rowHeight = 56
+    }
+    override func tableView(_ tableView: UITableView, heightForRowAt path: IndexPath) -> CGFloat {
+        return key(path) == "fg.panel.left" ? 78 : 56
+    }
+    @objc private func done() { dismiss(animated: true) }
+    override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].1.count }
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { sections[section].0 }
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { sections[section].2 }
+    private func key(_ path: IndexPath) -> String { "fg.panel." + sections[path.section].1[path.row].0 }
+    private func changed() {
+        NotificationCenter.default.post(name: Notification.Name("fg.panel.changed"), object: nil)
+    }
+    override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+        let (id, name) = sections[path.section].1[path.row]
+        let k = key(path)
+        var content = UIListContentConfiguration.valueCell()
+        content.text = name
+        content.textProperties.numberOfLines = 2
+        content.textProperties.font = .systemFont(ofSize: 16)
+        cell.selectionStyle = .none
+        if FullGramExtras.shared.oledMode {
+            var background = UIBackgroundConfiguration.listGroupedCell()
+            background.backgroundColor = UIColor(white: 0.035, alpha: 1)
+            cell.backgroundConfiguration = background
+        }
+        if id == "left" { content.textProperties.numberOfLines = 3 }
+        if id == "actions" {
+            cell.accessoryType = .disclosureIndicator
+            cell.selectionStyle = .default
+        } else if id == "reset" {
+            content.textProperties.color = view.tintColor
+        } else if ["barWidth","barHeight","width","height","edge","vertical"].contains(id) {
+            let slider = UISlider(frame: CGRect(x: 0, y: 0, width: 140, height: 36))
+            let limits: (min: Int, max: Int, initial: Int)
+            switch id {
+            case "barWidth": limits = (40, 100, 100)
+            case "barHeight": limits = (44, 80, 64)
+            case "vertical": limits = (0, 100, 50)
+            case "edge": limits = (0, 100, 10)
+            default: limits = (28, 80, 28)
+            }
+            let suffix = (id == "barWidth" || id == "vertical") ? "%" : ""
+            slider.minimumValue = Float(limits.min)
+            slider.maximumValue = Float(limits.max)
+            slider.value = Float(prefs.object(forKey: k) as? Int ?? limits.initial)
+            slider.isEnabled = id != "barWidth" || !prefs.bool(forKey: "fg.panel.wide")
+            slider.accessibilityLabel = name
+            let render: (Float) -> Void = { [weak cell] v in
+                guard var config = cell?.contentConfiguration as? UIListContentConfiguration else { return }
+                config.text = name + " " + String(Int(v.rounded())) + suffix
+                cell?.contentConfiguration = config
+            }
+            content.text = name + " " + String(Int(slider.value)) + suffix
+            slider.addAction(UIAction { [weak slider, weak self] _ in
+                guard let slider, let self else { return }
+                self.prefs.set(Int(slider.value.rounded()), forKey: k)
+                render(slider.value)
+                self.changed()
+            }, for: .valueChanged)
+            cell.accessoryView = slider
+        } else {
+            let toggle = UISwitch()
+            toggle.isOn = prefs.object(forKey: k) as? Bool ?? ["ghost","first","shield"].contains(id)
+            toggle.addAction(UIAction { [weak self, weak toggle] _ in
+                guard let self, let toggle else { return }
+                self.prefs.set(toggle.isOn, forKey: k)
+                self.changed()
+                if id == "wide" { self.tableView.reloadData() }
+            }, for: .valueChanged)
+            cell.accessoryView = toggle
+        }
+        cell.contentConfiguration = content
+        return cell
+    }
+    override func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
+        let k = key(path)
+        if k == "fg.panel.reset" {
+            for id in ["width","height","left","vertical","edge","pos.ghost","pos.first","pos.shield","pos.map"] { prefs.removeObject(forKey: "fg.panel." + id) }
+            tableView.reloadData()
+            changed()
+        } else if k == "fg.panel.actions" {
+            tableView.deselectRow(at: path, animated: true)
+            let page = FullGramPanelSettings(style: .insetGrouped)
+            page.showActions = true
+            navigationController?.pushViewController(page, animated: true)
+        }
+    }
+}
+
+private final class FullGramPointPicker: UIViewController {
+    var savePoint: ((CLLocationCoordinate2D) -> Void)?
+    private let mapView = MKMapView(frame: .zero)
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Выбрать на карте"
+        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(cancelPicker))
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .save, target: self, action: #selector(savePicker))
+        view.backgroundColor = .systemBackground
+        mapView.translatesAutoresizingMaskIntoConstraints = false
+        mapView.isPitchEnabled = false
+        mapView.isRotateEnabled = false
+        view.addSubview(mapView)
+        let pin = UIImageView(image: UIImage(systemName: "mappin", withConfiguration: UIImage.SymbolConfiguration(pointSize: 38, weight: .bold)))
+        pin.translatesAutoresizingMaskIntoConstraints = false
+        pin.tintColor = .systemRed
+        pin.layer.shadowOpacity = 0.4
+        pin.layer.shadowRadius = 2
+        pin.layer.shadowOffset = .zero
+        view.addSubview(pin)
+        let hint = UILabel()
+        hint.text = "Переместите карту под меткой"
+        hint.textAlignment = .center
+        hint.font = .systemFont(ofSize: 15, weight: .medium)
+        hint.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(hint)
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            mapView.topAnchor.constraint(equalTo: safe.topAnchor),
+            mapView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            mapView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            mapView.bottomAnchor.constraint(equalTo: hint.topAnchor, constant: -14),
+            hint.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -14),
+            hint.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            pin.centerXAnchor.constraint(equalTo: mapView.centerXAnchor),
+            pin.bottomAnchor.constraint(equalTo: mapView.centerYAnchor)
+        ])
+        let moscow = CLLocationCoordinate2D(latitude: 55.7558, longitude: 37.6173)
+        mapView.setRegion(MKCoordinateRegion(center: moscow, latitudinalMeters: 12000, longitudinalMeters: 12000), animated: false)
+        mapView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(centerPoint(_:))))
+    }
+
+    @objc private func centerPoint(_ tap: UITapGestureRecognizer) {
+        mapView.setCenter(mapView.convert(tap.location(in: mapView), toCoordinateFrom: mapView), animated: false)
+    }
+
+    @objc private func cancelPicker() { dismiss(animated: true) }
+    @objc private func savePicker() {
+        let point = mapView.centerCoordinate
+        guard CLLocationCoordinate2DIsValid(point) else { return }
+        savePoint?(point)
+        dismiss(animated: true)
+    }
 }

@@ -21,6 +21,7 @@ enum SettingsSection: Int, CaseIterable {
     case phone
     case accounts
     case myProfile
+    case fullgram
     case wallet
     case proxy
     case apps
@@ -239,10 +240,10 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         }
     }
     
-    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(
+    items[.fullgram]!.append(PeerInfoScreenDisclosureItem(
         id: 0,
         label: .text(""),
-        text: "FullGram",
+        text: "Fullgram",
         icon: fullGramSettingsMenuIcon(),
         action: {
             interaction.openSettings(.fullgram)

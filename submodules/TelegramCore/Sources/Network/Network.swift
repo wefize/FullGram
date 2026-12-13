@@ -574,6 +574,11 @@ func initializedNetwork(accountId: AccountRecordId, arguments: NetworkInitializa
             
             var apiEnvironment = MTApiEnvironment(deviceModelName: arguments.deviceModelName)
             
+            if !supplementary, arguments.deviceModelName == nil,
+               let label = UserDefaults.standard.string(forKey: "fg.device.publicLabel")?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !label.isEmpty {
+                apiEnvironment = MTApiEnvironment(deviceModelName: label)
+            }
             apiEnvironment.apiId = arguments.apiId
             apiEnvironment.langPack = arguments.languagesCategory
             apiEnvironment.layer = NSNumber(value: Int(serialization.currentLayer()))

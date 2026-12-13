@@ -121,24 +121,25 @@ private func audioArtworkData(from asset: AVURLAsset) -> Data? {
     return nil
 }
 
-private func descriptionWithUrl(_ url: URL) -> ICloudFileDescription? {
+// UIDocumentPicker in copy mode returns a sandbox file, without a security scope.
+public func importedFileDescription(_ url: URL) -> ICloudFileDescription? {
+    guard url.isFileURL, FileManager.default.isReadableFile(atPath: url.path),
+          (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { return nil }
+    return descriptionWithUrl(url, imported: true)
+}
+
+private func descriptionWithUrl(_ url: URL, imported: Bool = false) -> ICloudFileDescription? {
     if #available(iOSApplicationExtension 9.0, iOS 9.0, *) {
-        guard url.startAccessingSecurityScopedResource() else {
-            return nil
-        }
-        
-        guard let urlData = try? url.bookmarkData(options: URL.BookmarkCreationOptions.suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil) else {
-            return nil
-        }
-        
+        let scoped = !imported && url.startAccessingSecurityScopedResource()
+        guard imported || scoped else { return nil }
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let urlData = (try? url.bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)) ?? Data()
+        guard imported || !urlData.isEmpty else { return nil }
         guard let values = try? url.resourceValues(forKeys: Set([.fileSizeKey])), let fileSize = values.fileSize else {
             return nil
         }
         
-        guard let fileName = (url.lastPathComponent as NSString).removingPercentEncoding else {
-            return nil
-        }
-        
+        let fileName = url.lastPathComponent
         var audioMetadata: ICloudFileDescription.AudioMetadata?
         let fileExtension = url.pathExtension.lowercased()
         var hasAudioArtwork = false
@@ -184,8 +185,6 @@ private func descriptionWithUrl(_ url: URL) -> ICloudFileDescription? {
             fileSize: fileSize,
             audioMetadata: audioMetadata
         )
-        
-        url.stopAccessingSecurityScopedResource()
         
         return result
     } else {
@@ -254,12 +253,14 @@ public func iCloudFileDescription(_ url: URL) -> Signal<ICloudFileDescription?, 
 private final class ICloudFileResourceCopyItem: EngineRawMediaResourceDataFetchCopyLocalItem {
     private let url: URL
     
-    init(url: URL) {
+    private let scoped: Bool
+    init(url: URL, scoped: Bool) {
+        self.scoped = scoped
         self.url = url
     }
     
     deinit {
-        self.url.stopAccessingSecurityScopedResource()
+        if self.scoped { self.url.stopAccessingSecurityScopedResource() }
     }
     
     func copyTo(url: URL) -> Bool {
@@ -298,13 +299,15 @@ public func fetchICloudFileResource(resource: ICloudFileResource) -> Signal<Engi
             }
         }
         
-        guard url.startAccessingSecurityScopedResource() else {
+        let scoped = url.startAccessingSecurityScopedResource()
+        guard scoped || (url.standardizedFileURL.path.hasPrefix(NSHomeDirectory() + "/") && FileManager.default.isReadableFile(atPath: url.path)) else {
             subscriber.putCompletion()
             return EmptyDisposable
         }
         
         let complete = {
             if resource.thumbnail {
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 let tempFile = EngineTempBox.shared.tempFile(fileName: "thumb.jpg")
                 var data = Data()
                 let fileExtension = url.pathExtension.lowercased()
@@ -323,7 +326,7 @@ public func fetchICloudFileResource(resource: ICloudFileResource) -> Signal<Engi
                     subscriber.putNext(.moveTempFile(file: tempFile))
                 }
             } else {
-                subscriber.putNext(.copyLocalItem(ICloudFileResourceCopyItem(url: url)))
+                subscriber.putNext(.copyLocalItem(ICloudFileResourceCopyItem(url: url, scoped: scoped)))
             }
             subscriber.putCompletion()
         }

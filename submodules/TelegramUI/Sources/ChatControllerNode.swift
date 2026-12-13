@@ -330,6 +330,73 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     private var disappearingNode: ChatInputNode?
     
     private(set) var textInputPanelNode: ChatTextInputPanelNode?
+    private var fgPanel: FullGramChatActions?
+    private var fgHiddenBack = false
+    private var fgProtectedLayers: [CALayer] = []
+
+    @objc private func fgRefreshPanel() {
+        self.controller?.updateRightNavigationButtons(presentationInterfaceState: self.chatPresentationInterfaceState, transition: .immediate)
+        self.scheduleLayoutTransitionRequest(.immediate)
+    }
+
+    private func fgUpdatePanel(size: CGSize, top: CGFloat, bottom: CGFloat, keyboard: CGFloat, navigationFrame: CGRect, transition: ContainedViewLayoutTransition) {
+        guard let controller = self.controller else { return }
+        let prefs = UserDefaults.standard
+        let back = prefs.bool(forKey: "fg.panel.back")
+        if back != self.fgHiddenBack {
+            self.navigationBar?.hidesBackButton = back
+            self.fgHiddenBack = back
+        }
+        let title = controller.chatTitleView
+        let avatar = controller.avatarNode
+        title?.isHidden = prefs.bool(forKey: "fg.panel.title")
+        avatar?.isHidden = prefs.bool(forKey: "fg.panel.avatar")
+        var protected: [CALayer] = []
+        if prefs.bool(forKey: "fg.panel.protect") {
+            if let title { protected.append(title.layer) }
+            if let avatar { protected.append(avatar.layer) }
+            if let pin = self.currentTitleAccessoryPanelNode as? ChatPinnedMessageTitlePanelNode { protected.append(pin.layer) }
+        }
+        for layer in self.fgProtectedLayers where !protected.contains(layer) { setLayerCaptureProtected(layer, false) }
+        for layer in protected where !self.fgProtectedLayers.contains(layer) { setLayerCaptureProtected(layer, true) }
+        self.fgProtectedLayers = protected
+        guard prefs.bool(forKey: "fg.panel.enabled"), self.chatPresentationInterfaceState.chatLocation.peerId != nil else {
+            self.fgPanel?.removeFromSuperview()
+            self.fgPanel = nil
+            return
+        }
+        let panel = self.fgPanel ?? FullGramChatActions(frame: .zero)
+        if self.fgPanel == nil {
+            self.fgPanel = panel
+            self.view.addSubview(panel)
+            panel.performAction = { [weak self] id in
+                guard let self else { return }
+                switch id {
+                case "first": self.historyNode.scrollToStartOfHistory()
+                case "ghost":
+                    do {
+                        try self.context.account.network.fullGramGhostMode.update { settings in
+                            let enable = !settings.allEnabled
+                            settings.setAllEnabled(enable)
+                        }
+                    } catch { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+                case "shield":
+                    prefs.set(!prefs.bool(forKey: "fg.panel.protect"), forKey: "fg.panel.protect")
+                default: return
+                }
+                self.fgRefreshPanel()
+            }
+        }
+        let theme = self.chatPresentationInterfaceState.theme
+        panel.frame = CGRect(x: 0, y: top, width: size.width, height: max(0, bottom - top))
+        panel.movement = transition
+        panel.navigationFrame = navigationFrame.offsetBy(dx: 0, dy: -top)
+        panel.navigationAtBottom = self.historyNode.rotated
+        panel.screenMidY = (size.height - keyboard) / 2 - top
+        panel.refresh(dark: theme.overallDarkAppearance, accent: theme.list.itemAccentColor, ghost: self.context.account.network.fullGramGhostMode.current.allEnabled)
+        self.view.bringSubviewToFront(panel)
+    }
+
     private var fullGramPluginCommandBar: FullGramPluginCommandBarView?
     private var fullGramFormattingBar: FullGramFormattingBarView?
     
@@ -1351,7 +1418,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     
     override func didLoad() {
         super.didLoad()
-        
+        NotificationCenter.default.addObserver(self, selector: #selector(fgRefreshPanel), name: Notification.Name("fg.panel.changed"), object: nil)
+
         let recognizer = WindowPanRecognizer(target: nil, action: nil)
         recognizer.cancelsTouchesInView = false
         recognizer.delaysTouchesBegan = false
@@ -1982,7 +2050,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         // The container lays panels out in append order (`orderIndex` only takes part in `Panel ==`),
         // so appending the bot bar before the title accessory panel is what puts it above the pinned bar.
-        if !hideTopPanels, let managingBotPanelNode = managingBotTitlePanelForChatPresentationInterfaceState(self.chatPresentationInterfaceState, context: self.context, displayedTitlePanel: titleAccessoryPanelNode, currentPanel: self.currentManagingBotTitlePanelNode, interfaceInteraction: self.interfaceInteraction) {
+        if titleAccessoryPanelNode is ChatPinnedMessageTitlePanelNode && UserDefaults.standard.bool(forKey: "fg.panel.pin") {
+            titleAccessoryPanelNode = nil
+        }
+        if !hideTopPanels, !UserDefaults.standard.bool(forKey: "fg.panel.bot"), let managingBotPanelNode = managingBotTitlePanelForChatPresentationInterfaceState(self.chatPresentationInterfaceState, context: self.context, displayedTitlePanel: titleAccessoryPanelNode, currentPanel: self.currentManagingBotTitlePanelNode, interfaceInteraction: self.interfaceInteraction) {
             self.currentManagingBotTitlePanelNode = managingBotPanelNode
             headerPanels.append(HeaderPanelContainerComponent.Panel(
                 key: "managingBot",
@@ -3257,6 +3328,15 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         transition.updateFrame(node: self.navigateButtons, frame: apparentNavigateButtonsFrame)
         self.navigateButtons.update(rect: apparentNavigateButtonsFrame, within: layout.size, transition: transition)
+        // The scroll button can appear without a new container layout. Reserve its slot even while hidden.
+        self.fgUpdatePanel(
+            size: layout.size,
+            top: max(navigationBarHeight, insets.top) + 6,
+            bottom: min(inputPanelFrame?.minY ?? layout.size.height, layout.size.height - containerInsets.bottom - inputPanelsHeight) - 8,
+            keyboard: layout.inputHeight ?? 0,
+            navigationFrame: apparentNavigateButtonsFrame,
+            transition: transition
+        )
 
         if self.isCompanionEligible && self.historyNode.rotated {
             let companionSize = CGSize(width: 119.0, height: 119.0)
@@ -6642,5 +6722,105 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         if let backgroundView {
             self.wrappingNode.contentNode.view.insertSubview(backgroundView, belowSubview: self.inputPanelContainerNode.view)
         }
+    }
+}
+
+private final class FullGramChatActions: UIView {
+    var performAction: ((String) -> Void)?
+    private let prefs = UserDefaults.standard
+    private let items = [("ghost", "eye.slash", "Режим призрака"), ("first", "arrow.up.to.line", "В начало чата"), ("shield", "lock", "Защита снимков")]
+    private var controls: [UIButton] = []
+    var movement: ContainedViewLayoutTransition = .immediate
+    var navigationFrame: CGRect = .zero
+    var navigationAtBottom = true
+    var screenMidY: CGFloat = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        for (index, item) in items.enumerated() {
+            let button = UIButton(type: .custom)
+            button.tag = index
+            button.accessibilityLabel = item.2
+            button.setImage(UIImage(systemName: item.1), for: .normal)
+            button.addTarget(self, action: #selector(tap(_:)), for: .touchUpInside)
+            controls.append(button)
+            addSubview(button)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let target = super.hitTest(point, with: event)
+        return target === self ? nil : target
+    }
+
+    private func dimension(_ i: Int) -> CGFloat {
+        CGFloat(min(80, max(28, prefs.integer(forKey: i == 0 ? "fg.panel.width" : "fg.panel.height"))))
+    }
+
+    func refresh(dark: Bool, accent: UIColor, ghost: Bool) {
+        overrideUserInterfaceStyle = dark ? .dark : .light
+        tintColor = accent
+        for button in controls {
+            let id = items[button.tag].0
+            button.isHidden = !(prefs.object(forKey: "fg.panel." + id) as? Bool ?? true)
+            let on = id == "ghost" ? ghost : (id == "shield" && prefs.bool(forKey: "fg.panel.protect"))
+            button.backgroundColor = on ? accent : (dark ? .black : .white)
+            button.tintColor = on || dark ? .white : .black
+            button.accessibilityTraits = on ? [.button, .selected] : .button
+        }
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let visible = controls.filter { !$0.isHidden }
+        guard !visible.isEmpty else { return }
+        let count = CGFloat(visible.count)
+        let left = prefs.bool(forKey: "fg.panel.left")
+        let edge = CGFloat(min(100, max(0, prefs.object(forKey: "fg.panel.edge") as? Int ?? 10)))
+        let position = CGFloat(min(100, max(0, prefs.object(forKey: "fg.panel.vertical") as? Int ?? 50))) / 100
+        let w = dimension(0)
+        let minX = safeAreaInsets.left
+        let maxX = max(minX, bounds.width - safeAreaInsets.right - w)
+        var x = left ? min(maxX, minX + edge) : max(minX, maxX - edge)
+        var upper: CGFloat = 0
+        var lower = bounds.height
+        if x + w > navigationFrame.minX - 10 && x < navigationFrame.maxX + 10 {
+            if navigationAtBottom {
+                lower = min(lower, max(0, navigationFrame.minY - 12))
+            } else {
+                upper = max(0, min(lower, navigationFrame.maxY + 12))
+            }
+            // In landscape move inward if the keyboard leaves too little room for tappable buttons.
+            if lower - upper < count * 28, navigationFrame.minX - w - 12 >= minX {
+                x = navigationFrame.minX - w - 12
+                upper = 0
+                lower = bounds.height
+            }
+        }
+        let room = lower - upper
+        let h = min(dimension(1), room / count)
+        let gap = min(8, max(0, room - h * count) / max(1, count - 1))
+        let span = count * h + (count - 1) * gap
+        let last = max(upper, lower - span)
+        let margin = (last - upper) * 0.2
+        let middle = min(last - margin, max(upper + margin, screenMidY - span / 2))
+        let y = position < 0.5 ? upper + (middle - upper) * position * 2 : middle + (last - middle) * (position * 2 - 1)
+        for (i, button) in visible.enumerated() {
+            let origin = CGPoint(x: x, y: y + CGFloat(i) * (h + gap))
+            let frame = CGRect(origin: origin, size: CGSize(width: w, height: h))
+            if button.frame != frame {
+                let animation: ContainedViewLayoutTransition = button.frame.isEmpty ? .immediate : movement
+                animation.updateFrame(view: button, frame: frame, beginWithCurrentState: true)
+            }
+            button.layer.cornerRadius = min(w,h) / 2
+            button.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: min(28,min(w,h)*0.49), weight: .medium), forImageIn: .normal)
+        }
+    }
+
+    @objc private func tap(_ button: UIButton) {
+        performAction?(items[button.tag].0)
     }
 }

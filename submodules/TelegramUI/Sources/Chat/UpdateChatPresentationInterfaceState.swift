@@ -53,11 +53,14 @@ extension ChatControllerImpl {
         }
 
         // The sidebar button stays outermost, with Saved Messages' search before it.
-        let rightBarButtons: [UIBarButtonItem]
+        var rightBarButtons: [UIBarButtonItem]
         if self.rightNavigationButton?.action == .toggleSideList {
             rightBarButtons = [self.secondaryRightNavigationButton, self.rightNavigationButton].compactMap { $0?.buttonItem }
         } else {
             rightBarButtons = [self.rightNavigationButton, self.secondaryRightNavigationButton].compactMap { $0?.buttonItem }
+        }
+        if UserDefaults.standard.bool(forKey: "fg.panel.avatar"), let avatarItem = self.chatInfoNavigationButton?.buttonItem {
+            rightBarButtons.removeAll { $0 === avatarItem }
         }
         var rightBarButtonsUpdated = false
         let currentRightBarButtons = self.navigationItem.rightBarButtonItems ?? []

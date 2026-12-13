@@ -593,7 +593,7 @@ private final class FullGramNFTStudioViewController: ViewController, UICollectio
         chipsRow.distribution = .fillProportionally
 
         var grantCfg = UIButton.Configuration.filled()
-        var grantTitle = AttributedString(self.localProfileOnly ? (ru ? "Перейти к отправке" : "Continue to checkout") : (ru ? "🎁 Отправить NFT" : "🎁 Send NFT"))
+        var grantTitle = AttributedString(self.localProfileOnly ? (ru ? "Отправить за ★ Fullgram" : "Send with Fullgram ★") : (ru ? "🎁 Отправить NFT" : "🎁 Send NFT"))
         grantTitle.font = UIFont.systemFont(ofSize: 13.5, weight: .bold)
         grantCfg.attributedTitle = grantTitle
         grantCfg.cornerStyle = .capsule
@@ -896,6 +896,12 @@ private final class FullGramNFTStudioViewController: ViewController, UICollectio
         self.collectionView.reloadData()
     }
 
+    private func showGiftNotice(_ text: String) {
+        let alert = UIAlertController(title: "NFT Fullgram", message: text, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        self.present(alert, animated: true)
+    }
+
     @objc private func grantTapped() {
         guard !self.isGranting,
               let model = self.selectedModel,
@@ -919,12 +925,48 @@ private final class FullGramNFTStudioViewController: ViewController, UICollectio
         let patternName: String
         if case let .pattern(name, _, _) = pattern { patternName = name } else { patternName = "" }
 
-        if self.localProfileOnly, let recipient = self.targetEnginePeerId {
-            let checkout = GiftSetupScreen(context: self.context, peerId: recipient, subject: .starGift(self.gift, true))
-            checkout.fullGramDesign = FullGramGrantedNFT(id: UUID().uuidString, giftId: String(self.gift.id), title: self.collectionTitle,
+        if self.localProfileOnly {
+            guard let recipient = self.targetEnginePeerId, recipient.namespace == Namespaces.Peer.CloudUser else {
+                self.showGiftNotice("Выберите пользователя для отправки NFT Fullgram.")
+                return
+            }
+            let accountId = self.context.account.peerId.toInt64()
+            let cost = self.gift.price + (self.gift.upgradeStars ?? 0)
+            let balance = FullGramEconomy.shared.demoWallet(accountId: accountId)?.stars ?? 0
+            guard cost > 0, balance >= cost else {
+                self.showGiftNotice(cost > 0 ? "Недостаточно звёзд Fullgram. Нужно \(cost) ★, доступно \(balance) ★." : "Цена подарка недоступна.")
+                return
+            }
+            guard self.giftComment.utf8.count <= 512 else {
+                self.showGiftNotice("Сократите подпись к подарку.")
+                return
+            }
+            let item = FullGramGrantedNFT(id: UUID().uuidString, giftId: String(self.gift.id), title: self.collectionTitle,
                 modelName: modelName, backdropName: backdropName, backdropId: backdropId, patternName: patternName,
                 number: self.collectionNumber, note: self.giftComment)
-            self.push(checkout)
+            let order = FullGramEconomy.FullGramGiftOrder(recipient: recipient.id._internalGetInt64Value(), cost: cost, item: item, postCard: true)
+            let alert = UIAlertController(title: "\(item.title) #\(item.number)", message: "\(modelName) · \(backdropName) · \(patternName)\n\nБаланс Fullgram \(balance) ★\nКарточка придёт в чат от вашего имени. NFT виден в профиле только в Fullgram.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Отправить за \(cost) ★ Fullgram", style: .default) { [weak self] _ in
+                guard let self, !self.isGranting else { return }
+                guard FullGramEconomy.shared.reserveGift(accountId: accountId, order: order) else {
+                    self.showGiftNotice("Недостаточно звёзд Fullgram.")
+                    return
+                }
+                self.isGranting = true
+                self.grantButton.isEnabled = false
+                GiftSetupScreen.deliverFullGramOrder(context: self.context, order: order) { [weak self] error in
+                    guard let self else { return }
+                    if let error {
+                        self.isGranting = false
+                        self.grantButton.isEnabled = true
+                        self.showGiftNotice(error)
+                    } else {
+                        self.closeTapped()
+                    }
+                }
+            })
+            self.present(alert, animated: true)
             return
         }
         self.isGranting = true
@@ -948,7 +990,7 @@ private final class FullGramNFTStudioViewController: ViewController, UICollectio
                     self.isGranting = false
                     self.grantButton.isEnabled = true
                     var resetCfg = self.grantButton.configuration ?? UIButton.Configuration.filled()
-                    var resetTitle = AttributedString(self.localProfileOnly ? (ru ? "Перейти к отправке" : "Continue to checkout") : (ru ? "🎁 Отправить NFT" : "🎁 Send NFT"))
+                    var resetTitle = AttributedString(self.localProfileOnly ? (ru ? "Отправить за ★ Fullgram" : "Send with Fullgram ★") : (ru ? "🎁 Отправить NFT" : "🎁 Send NFT"))
                     resetTitle.font = UIFont.systemFont(ofSize: 13.5, weight: .bold)
                     resetCfg.attributedTitle = resetTitle
                     self.grantButton.configuration = resetCfg

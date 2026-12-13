@@ -77,6 +77,13 @@ private class DetailsChatPlaceholderNode: ASDisplayNode, NavigationDetailsPlaceh
 public final class TelegramRootController: NavigationController, TelegramRootControllerInterface {
     private let context: AccountContext
     
+    private var fgCalls = false
+    private var fgNews = false
+    @objc private func fgRefreshTabs() {
+        guard self.rootTabController != nil else { return }
+        self.updateRootControllers(showCallsTab: self.fgCalls, showNewsTab: self.fgNews)
+        (self.rootTabController as? TabBarControllerImpl)?.updateLayout()
+    }
     public var rootTabController: TabBarController?
     
     public var contactsController: ContactsController?
@@ -204,6 +211,10 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     }
     
     public func addRootControllers(showCallsTab: Bool, showNewsTab: Bool) {
+        self.fgCalls = showCallsTab
+        self.fgNews = showNewsTab
+        let config = UserDefaults.standard
+        NotificationCenter.default.addObserver(self, selector: #selector(fgRefreshTabs), name: Notification.Name("fg.panel.changed"), object: nil)
         let tabBarController = TabBarControllerImpl(theme: self.presentationData.theme, strings: self.presentationData.strings)
         tabBarController.navigationPresentation = .master
         // The server's killswitch for swipes between tabs: any value turns them off, from the next swipe on.
@@ -228,14 +239,14 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         contactsController.switchToChatsController = {  [weak self] in
             self?.openChatsController(activateSearch: false)
         }
-        if !showNewsTab {
+        if !showNewsTab && !config.bool(forKey: "fg.panel.contacts") {
             controllers.append(contactsController)
         }
         
-        if showCallsTab {
+        if showCallsTab && !config.bool(forKey: "fg.panel.calls") {
             controllers.append(callListController)
         }
-        if showNewsTab {
+        if showNewsTab && !config.bool(forKey: "fg.panel.news") {
             controllers.append(newsController)
         }
         controllers.append(chatListController)
@@ -282,17 +293,20 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     }
         
     public func updateRootControllers(showCallsTab: Bool, showNewsTab: Bool) {
+        self.fgCalls = showCallsTab
+        self.fgNews = showNewsTab
+        let config = UserDefaults.standard
         guard let rootTabController = self.rootTabController as? TabBarControllerImpl else {
             return
         }
         var controllers: [ViewController] = []
-        if !showNewsTab {
+        if !showNewsTab && !config.bool(forKey: "fg.panel.contacts") {
             controllers.append(self.contactsController!)
         }
-        if showCallsTab {
+        if showCallsTab && !config.bool(forKey: "fg.panel.calls") {
             controllers.append(self.callListController!)
         }
-        if showNewsTab, let newsController = self.newsController {
+        if showNewsTab, !config.bool(forKey: "fg.panel.news"), let newsController = self.newsController {
             controllers.append(newsController)
         }
         controllers.append(self.chatListController!)

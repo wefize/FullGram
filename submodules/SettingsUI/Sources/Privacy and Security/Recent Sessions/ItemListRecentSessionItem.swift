@@ -299,7 +299,7 @@ class ItemListRecentSessionItemNode: ItemListRevealOptionsItemNode {
             if !item.session.deviceModel.isEmpty {
                 deviceString = item.session.deviceModel
             }
-            
+
             var updatedIcon: UIImage?
             if item.session != currentItem?.session {
                 updatedIcon = iconForSession(item.session).0

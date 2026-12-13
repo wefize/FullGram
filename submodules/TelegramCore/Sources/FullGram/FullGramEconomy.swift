@@ -266,7 +266,7 @@ public struct FullGramChatGiftPayload: Codable, Equatable, Sendable {
         guard utf16Len > 0 else {
             return (self.encodeMessageText(), [])
         }
-        let prefix = (self.kind == .stars || self.kind == .ton) ? Self.entityUrlPrefix : Self.legacyEntityUrlPrefix
+        let prefix = (self.kind == .stars || self.kind == .ton || self.kind == .nft) ? Self.entityUrlPrefix : Self.legacyEntityUrlPrefix
         let entity = MessageTextEntity(
             range: 0 ..< utf16Len,
             type: .TextUrl(url: "\(prefix)\(b64Url)")
@@ -427,7 +427,9 @@ public final class FullGramEconomy: @unchecked Sendable {
         public let recipient: Int64
         public let cost: Int64
         public let item: FullGramGrantedNFT
-        public init(recipient: Int64, cost: Int64, item: FullGramGrantedNFT) {
+        public let postCard: Bool?
+        public init(recipient: Int64, cost: Int64, item: FullGramGrantedNFT, postCard: Bool = false) {
+            self.postCard = postCard
             self.recipient = recipient
             self.cost = cost
             self.item = item
