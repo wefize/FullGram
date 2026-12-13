@@ -2116,7 +2116,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                     })
                 } else if FullGramExtras.shared.localFreeTranscription && !item.associatedData.isPremium,
                    let videoFile = item.message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile {
-                    let appLocale = presentationData.strings.baseLanguageCode
+                    let appLocale = item.presentationData.strings.baseLanguageCode
                     let fetchDisposable = MetaDisposable()
                     fetchDisposable.set(messageMediaFileInteractiveFetched(context: item.context, message: item.message, file: videoFile, userInitiated: true).startStrict())
                     let localSignal: Signal<String?, NoError> = item.context.engine.resources.data(id: EngineMediaResource.Id(videoFile.resource.id))
