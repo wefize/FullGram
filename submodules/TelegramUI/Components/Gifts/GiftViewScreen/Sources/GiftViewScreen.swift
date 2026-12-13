@@ -464,6 +464,9 @@ private final class GiftViewSheetContent: CombinedComponent {
         var scheduledUpgradePreview = false
         var upgradePreview: StarGiftUpgradePreview?
         let upgradePreviewDisposable = DisposableSet()
+        var buyForm: BotPaymentForm?
+        var buyFormDisposable: Disposable?
+        var resellTooEarlyTimestamp: Int32?
         var upgradePreviewTimer: SwiftSignalKit.Timer?
         
         var keepOriginalInfo = false
@@ -708,6 +711,7 @@ private final class GiftViewSheetContent: CombinedComponent {
         deinit {
             self.disposable?.dispose()
             self.upgradePreviewDisposable.dispose()
+            self.buyFormDisposable?.dispose()
             self.upgradePreviewTimer?.invalidate()
             self.upgradeFormDisposable?.dispose()
             self.upgradeDisposable?.dispose()

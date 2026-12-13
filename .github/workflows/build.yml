@@ -282,7 +282,7 @@ jobs:
           SOURCE_DIR=/Users/Shared/telegram-ios
           ARTIFACTS_DIR="$GITHUB_WORKSPACE/build/artifacts"
           BAZEL_USER_ROOT=/private/var/tmp/_bazel_containerhost
-          echo "build --keep_going" >> .bazelrc
+          echo "build --keep_going" >> "$SOURCE_DIR/.bazelrc"
           BAZEL_ARGS=(--bazelUserRoot="$BAZEL_USER_ROOT")
           if [ "$SKIP_DISK_CACHE" != "true" ]; then
             BAZEL_ARGS+=(--cacheDir=/Users/Shared/bazel-disk-cache)
