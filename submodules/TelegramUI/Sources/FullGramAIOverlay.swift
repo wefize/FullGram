@@ -1442,7 +1442,10 @@ final class FullGramAIOverlayCoordinator: @unchecked Sendable {
                         continue
                     }
                 } else {
-                    guard settings.replyInGroupsOnMention, lastMsg.tags.contains(.unseenPersonalMessage) else {
+                    guard settings.replyInGroupsOnMention, lastMsg.attributes.contains(where: { attribute in
+                          guard let mention = attribute as? ConsumablePersonalMentionMessageAttribute else { return false }
+                          return !mention.consumed && !mention.pending
+                      }) else {
                         continue
                     }
                 }

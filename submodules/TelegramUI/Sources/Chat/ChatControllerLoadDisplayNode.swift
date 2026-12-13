@@ -1086,7 +1086,7 @@ extension ChatControllerImpl {
                                 "autoSend": !query.isEmpty
                             ]
                         )
-                        return
+                        return isAccepted
                     }
                 }
 
