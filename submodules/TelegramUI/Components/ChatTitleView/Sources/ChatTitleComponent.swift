@@ -1466,10 +1466,17 @@ public final class ChatTitleComponent: Component {
             
             let maxTitleWidth = availableSize.width - titleLeftIconsWidth - titleRightIconsWidth - containerSideInset * 2.0
             
+            var fittedFontSize: CGFloat = 17
+            if UserDefaults.standard.bool(forKey: "fg.panel.back") && UserDefaults.standard.bool(forKey: "fg.panel.avatar") {
+                let measured = (accessibilityText as NSString).size(withAttributes: [.font: Font.semibold(17.0)]).width
+                if measured > maxTitleWidth && measured > 0 {
+                    fittedFontSize = max(12, floor(17 * maxTitleWidth / measured))
+                }
+            }
             let titleSize = self.title.update(
                 transition: transition,
                 component: AnyComponent(AnimatedTextComponent(
-                    font: Font.semibold(17.0),
+                    font: Font.semibold(fittedFontSize),
                     color: component.theme.chat.inputPanel.panelControlColor,
                     items: titleSegments,
                     noDelay: false,

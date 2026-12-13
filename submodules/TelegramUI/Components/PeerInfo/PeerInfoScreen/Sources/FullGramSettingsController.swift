@@ -642,7 +642,7 @@ public func fullGramSettingsController(context: AccountContext) -> ViewControlle
                 let page = FullGramPanelSettings(style: .insetGrouped)
                 let nav = UINavigationController(rootViewController: page)
                 let theme = context.sharedContext.currentPresentationData.with { $0.theme }
-                nav.overrideUserInterfaceStyle = theme.overallDarkAppearance ? .dark : .light
+                nav.overrideUserInterfaceStyle = (FullGramExtras.shared.oledMode || theme.overallDarkAppearance) ? .dark : .light
                 nav.view.tintColor = theme.list.itemAccentColor
                 context.sharedContext.applicationBindings.presentNativeController(nav)
             case .profileAndBalances:
@@ -5411,7 +5411,8 @@ private final class FullGramPanelSettings: UITableViewController {
     private let sections: [(String, [(String,String)], String)] = [
         ("Нижняя панель", [("contacts","Скрыть контакты"),("calls","Скрыть звонки"),("news","Скрыть новости"),("labels","Скрыть подписи"),("wide","Широкая панель"),("barWidth","Ширина"),("barHeight","Высота")], "Размеры применяются к плавающей панели. В широком режиме панель занимает всю доступную ширину."),
         ("Шапка чата", [("back","Скрыть кнопку назад"),("title","Скрыть имя и статус"),("avatar","Скрыть аватарку"),("pin","Скрыть закреплённые сообщения"),("bot","Скрыть бизнес-бота")], "Вернуться к чатам можно свайпом от левого края."),
-        ("Быстрые действия", [("enabled","Кнопки в чате"),("ghost","Режим призрака"),("first","В начало чата"),("shield","Скрывать данные на снимках"),("map","Выбрать точку на карте"),("reset","Сбросить размер и позиции")], "Удерживайте кнопку в чате, чтобы переместить её или изменить размер. Кнопка с замком скрывает на снимках имя, статус, аватарку и закреплённое сообщение."),
+        ("Быстрые действия", [("enabled","Кнопки в чате"),("ghost","Режим призрака"),("first","В начало чата"),("shield","Скрывать данные на снимках"),("width","Ширина"),("height","Высота"),("reset","Сбросить размер кнопок")], "Кнопки находятся справа по центру чата. Замок скрывает на снимках имя, статус, аватарку и закреплённое сообщение."),
+        ("Геолокация", [("overrideLocation","Подменять мою геолокацию"),("coordinates","Координаты")], "Для разовой отправки текущей точки в чат. Выбранные вручную места и трансляция геопозиции остаются без изменений."),
         ("Моё устройство", [("alias","Своя подпись устройства")], "Подпись видна только здесь, в разделе «Устройства».")
     ]
     private let prefs = UserDefaults.standard
@@ -5419,7 +5420,17 @@ private final class FullGramPanelSettings: UITableViewController {
         super.viewDidLoad()
         title = "Панели и действия"
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(done))
-        if FullGramExtras.shared.oledMode { tableView.backgroundColor = .black }
+        if FullGramExtras.shared.oledMode {
+            tableView.backgroundColor = .black
+            let appearance = UINavigationBarAppearance()
+            appearance.configureWithOpaqueBackground()
+            appearance.backgroundColor = .black
+            appearance.shadowColor = .clear
+            navigationItem.standardAppearance = appearance
+            navigationItem.scrollEdgeAppearance = appearance
+            navigationItem.compactAppearance = appearance
+        }
+        if FullGramExtras.shared.hideListSeparators { tableView.separatorStyle = .none }
         tableView.rowHeight = 56
     }
     @objc private func done() { dismiss(animated: true) }
@@ -5440,16 +5451,24 @@ private final class FullGramPanelSettings: UITableViewController {
         content.textProperties.numberOfLines = 2
         content.textProperties.font = .systemFont(ofSize: 16)
         cell.selectionStyle = .none
-        if id == "alias" {
+        if FullGramExtras.shared.oledMode {
+            var background = UIBackgroundConfiguration.listGroupedCell()
+            background.backgroundColor = UIColor(white: 0.035, alpha: 1)
+            cell.backgroundConfiguration = background
+        }
+        if id == "coordinates" {
+            content.secondaryText = coordinates.map { String(format: "%.4f, %.4f", $0[0], $0[1]) } ?? "Задать"
+            cell.accessoryType = .disclosureIndicator
+        } else if id == "alias" {
             content.secondaryText = prefs.string(forKey: k)
             cell.accessoryType = .disclosureIndicator
         } else if id == "reset" {
             content.textProperties.color = view.tintColor
-        } else if id == "barWidth" || id == "barHeight" {
+        } else if ["barWidth","barHeight","width","height"].contains(id) {
             let slider = UISlider(frame: CGRect(x: 0, y: 0, width: 140, height: 36))
-            slider.minimumValue = id == "barWidth" ? 65 : 56
+            slider.minimumValue = id == "barWidth" ? 65 : (id == "barHeight" ? 56 : 28)
             slider.maximumValue = id == "barWidth" ? 100 : 80
-            slider.value = Float(prefs.object(forKey: k) as? Int ?? (id == "barWidth" ? 100 : 64))
+            slider.value = Float(prefs.object(forKey: k) as? Int ?? (id == "barWidth" ? 100 : (id == "barHeight" ? 64 : 28)))
             slider.isEnabled = id != "barWidth" || !prefs.bool(forKey: "fg.panel.wide")
             slider.accessibilityLabel = name
             let render: (Float) -> Void = { [weak cell] v in
@@ -5470,6 +5489,11 @@ private final class FullGramPanelSettings: UITableViewController {
             toggle.isOn = prefs.object(forKey: k) as? Bool ?? ["ghost","first","shield"].contains(id)
             toggle.addAction(UIAction { [weak self, weak toggle] _ in
                 guard let self, let toggle else { return }
+                if id == "overrideLocation" && toggle.isOn && self.coordinates == nil {
+                    toggle.setOn(false, animated: true)
+                    self.editCoordinates(enable: true)
+                    return
+                }
                 self.prefs.set(toggle.isOn, forKey: k)
                 self.changed()
                 if id == "wide" { self.tableView.reloadData() }
@@ -5483,7 +5507,10 @@ private final class FullGramPanelSettings: UITableViewController {
         let k = key(path)
         if k == "fg.panel.reset" {
             for id in ["width","height","pos.ghost","pos.first","pos.shield","pos.map"] { prefs.removeObject(forKey: "fg.panel." + id) }
+            tableView.reloadData()
             changed()
+        } else if k == "fg.panel.coordinates" {
+            editCoordinates(enable: false)
         } else if k == "fg.panel.alias" {
             let alert = UIAlertController(title: "Подпись устройства", message: "Очистите поле, чтобы вернуть стандартное название.", preferredStyle: .alert)
             alert.addTextField { [weak self] field in field.text = self?.prefs.string(forKey: k) }
@@ -5495,5 +5522,44 @@ private final class FullGramPanelSettings: UITableViewController {
             })
             present(alert, animated: true)
         }
+    }
+
+    private var coordinates: [Double]? {
+        guard let point = prefs.array(forKey: "fg.panel.coordinates") as? [Double],
+              point.count == 2, abs(point[0]) <= 90, abs(point[1]) <= 180 else { return nil }
+        return point
+    }
+
+    private func editCoordinates(enable: Bool) {
+        let alert = UIAlertController(title: "Координаты", message: "Широта от −90 до 90, долгота от −180 до 180. Для дробной части можно использовать точку или запятую.", preferredStyle: .alert)
+        let point = coordinates
+        for index in 0...1 {
+            alert.addTextField { field in
+                field.placeholder = index == 0 ? "Широта" : "Долгота"
+                field.keyboardType = .numbersAndPunctuation
+                if let point { field.text = String(point[index]) }
+            }
+        }
+        let read: () -> [Double]? = { [weak alert] in
+            guard let fields = alert?.textFields else { return nil }
+            let values = fields.compactMap { field in
+                Double((field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "."))
+            }
+            guard values.count == 2, abs(values[0]) <= 90, abs(values[1]) <= 180 else { return nil }
+            return values
+        }
+        let save = UIAlertAction(title: enable ? "Включить" : "Сохранить", style: .default) { [weak self] _ in
+            guard let self, let values = read() else { return }
+            self.prefs.set(values, forKey: "fg.panel.coordinates")
+            if enable { self.prefs.set(true, forKey: "fg.panel.overrideLocation") }
+            self.tableView.reloadData()
+        }
+        save.isEnabled = read() != nil
+        for field in alert.textFields ?? [] {
+            field.addAction(UIAction { [weak save] _ in save?.isEnabled = read() != nil }, for: .editingChanged)
+        }
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(save)
+        present(alert, animated: true)
     }
 }

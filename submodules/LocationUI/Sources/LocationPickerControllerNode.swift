@@ -704,7 +704,17 @@ final class LocationPickerControllerNode: ViewControllerTracingNode, CLLocationM
                                 entries.append(.location(presentationData.theme, state.street ?? presentationData.strings.Map_Locating, state.isStreet ? presentationData.strings.Location_TypeStreet : presentationData.strings.Location_TypeLocation, nil, nil, nil, coordinate, state.street, state.geoAddress, false))
                             }
                         } else {
-                            entries.append(.location(presentationData.theme, title, (userLocation?.horizontalAccuracy).flatMap { presentationData.strings.Map_AccurateTo(stringForDistance(strings: presentationData.strings, distance: $0)).string } ?? presentationData.strings.Map_Locating, nil, nil, nil, coordinate, state.street, nil, true))
+                            let prefs = UserDefaults.standard
+                            if case .share = strongSelf.mode, source == .generic, prefs.bool(forKey: "fg.panel.overrideLocation") {
+                                if let point = prefs.array(forKey: "fg.panel.coordinates") as? [Double], point.count == 2,
+                                   abs(point[0]) <= 90, abs(point[1]) <= 180 {
+                                    let selected = CLLocationCoordinate2D(latitude: point[0], longitude: point[1])
+                                    let detail = String(format: "%.6f, %.6f", point[0], point[1])
+                                    entries.append(.location(presentationData.theme, "Отправить заданную геопозицию", detail, nil, nil, nil, selected, nil, nil, true))
+                                }
+                            } else {
+                                entries.append(.location(presentationData.theme, title, (userLocation?.horizontalAccuracy).flatMap { presentationData.strings.Map_AccurateTo(stringForDistance(strings: presentationData.strings, distance: $0)).string } ?? presentationData.strings.Map_Locating, nil, nil, nil, coordinate, state.street, nil, true))
+                            }
                         }
                 }
                 
