@@ -1533,6 +1533,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         // VoiceOver reads the badge drawn beside the name, as a chat list row does (ChatListItem).
         var titleAccessibilityText = titleStringText
         switch credibilityIcon {
+        case let .fullGram(badge):
+            titleAccessibilityText += ", FullGram \(badge.label)"
         case .verified:
             titleAccessibilityText += ", \(presentationData.strings.VoiceOver_Common_Verified)"
         case .premium:

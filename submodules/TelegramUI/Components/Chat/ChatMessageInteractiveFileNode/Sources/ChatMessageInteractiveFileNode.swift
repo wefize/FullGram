@@ -518,8 +518,9 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                             strongSelf.requestUpdateLayout(true)
                         }
                     })
-                } else if context.sharedContext.immediateExperimentalUISettings.localTranscription || (FullGramExtras.shared.localFreeTranscription && !arguments.associatedData.isPremium) {
+                } else if context.sharedContext.immediateExperimentalUISettings.localTranscription || (FullGramExtras.shared.localFreeTranscription && !context.isPremium) {
                     let appLocale = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
+                    let transcriptionFetch = MetaDisposable()
                     
                     let signal: Signal<LocallyTranscribedAudio?, NoError> = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: message.id))
                     |> mapToSignal { loadedMessage -> Signal<String?, NoError> in
@@ -527,7 +528,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                               let file = loadedMessage.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile else {
                             return .single(nil)
                         }
-                        fetchDisposable.set(messageMediaFileInteractiveFetched(context: context, message: loadedMessage._asMessage(), file: file, userInitiated: true).startStrict())
+                        transcriptionFetch.set(messageMediaFileInteractiveFetched(context: context, message: loadedMessage._asMessage(), file: file, userInitiated: true).startStrict())
                         return context.engine.resources.data(id: EngineMediaResource.Id(file.resource.id))
                         |> filter { $0.isComplete }
                         |> take(1)
@@ -561,7 +562,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                         }
                     }
                     |> afterDisposed {
-                        fetchDisposable.dispose()
+                        transcriptionFetch.dispose()
                     }
                     
                     self.transcribeDisposable = (signal
