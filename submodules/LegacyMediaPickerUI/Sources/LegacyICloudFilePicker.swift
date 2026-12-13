@@ -114,6 +114,10 @@ private final class LegacyICloudFileController: LegacyController, UIDocumentPick
         }
     }
     
+    func finishIfDismissed() {
+        self.finish(urls: [])
+    }
+
     private func finish(urls: [URL]) {
         if self.pickerPresentation.finish() {
             self.completion(urls)
@@ -173,7 +177,10 @@ public func legacyICloudFilePicker(theme: PresentationTheme, mode: LegacyICloudF
     controller.forceDarkTheme = forceDarkTheme || theme.overallDarkAppearance
     controller.didDisappear = { [weak legacyController] in
         legacyController?.pickerDidDisappear()
-        dismissImpl?()
+        // The delegate may receive imported URLs after the dismissal animation.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak legacyController] in
+            legacyController?.finishIfDismissed()
+        }
     }
     controller.delegate = legacyController
     if #available(iOSApplicationExtension 11.0, iOS 11.0, *), hasMultiselection {
@@ -193,6 +200,7 @@ public func legacyICloudFilePicker(theme: PresentationTheme, mode: LegacyICloudF
     }
     
     dismissImpl = { [weak legacyController] in
+        legacyController?.presentationCompleted = nil
         if let legacyController = legacyController {
             legacyController.dismiss()
         }

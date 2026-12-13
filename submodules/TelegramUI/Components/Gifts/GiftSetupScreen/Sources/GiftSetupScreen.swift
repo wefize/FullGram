@@ -498,20 +498,20 @@ private final class GiftSetupScreenComponent: Component {
                 return
             }
             let accountId = component.context.account.peerId.toInt64()
-            let design = screen.fullGramDesign
-            let upgrade = design != nil || self.includeUpgrade
+            let upgrade = self.includeUpgrade
             let cost = gift.price + (upgrade ? (gift.upgradeStars ?? 0) : 0)
             let wallet = FullGramEconomy.shared.demoWallet(accountId: accountId)
             let canUseLocal = cost > 0 && (wallet?.stars ?? 0) >= cost
-            let real = component.context.starsContext?.currentState?.balance
-            let availableInTelegram = gift.availability?.remains != 0 && (design == nil || gift.upgradeStars != nil)
-            let canUseTelegram = availableInTelegram && (real.map { $0 >= StarsAmount(value: cost, nanos: 0) } ?? false)
+            let availableInTelegram = gift.availability?.remains != 0
+            if !canUseLocal && availableInTelegram {
+                self.proceedWithStarGift()
+                return
+            }
             let sendLocal = { [weak self, weak screen] in
                 guard let self, let screen, !self.inProgress else { return }
-                var item = design ?? FullGramGrantedNFT(id: UUID().uuidString, giftId: String(gift.id),
+                var item = FullGramGrantedNFT(id: UUID().uuidString, giftId: String(gift.id),
                     title: gift.title ?? "Подарок", modelName: "", backdropName: "", patternName: "",
                     number: upgrade ? Int32.random(in: 1...999999) : 0)
-                item.id = UUID().uuidString
                 if let panel = self.inputPanel.view as? MessageInputPanelComponent.View,
                    case let .text(text) = panel.getSendMessageInput(), !text.string.isEmpty { item.note = text.string }
                 let order = FullGramEconomy.FullGramGiftOrder(recipient: component.peerId.id._internalGetInt64Value(), cost: cost, item: item)
@@ -523,7 +523,7 @@ private final class GiftSetupScreenComponent: Component {
                 }
                 self.inProgress = true
                 self.state?.updated()
-                GiftSetupScreen.deliverFullGramOrder(actor: accountId, order: order) { [weak self, weak screen] error in
+                GiftSetupScreen.deliverFullGramOrder(context: component.context, order: order) { [weak self, weak screen] error in
                     guard let self, let screen else { return }
                     self.inProgress = false
                     self.state?.updated()
@@ -537,18 +537,16 @@ private final class GiftSetupScreenComponent: Component {
                     }
                 }
             }
-            if canUseLocal && !canUseTelegram { sendLocal(); return }
-            if wallet == nil && design == nil { self.proceedWithStarGift(); return }
             var actions: [TextAlertAction] = []
             if canUseLocal {
                 actions.append(TextAlertAction(type: .defaultAction, title: "FullGram · \(cost) ★", action: sendLocal))
             }
             if availableInTelegram {
-                actions.append(TextAlertAction(type: .genericAction, title: canUseTelegram ? "Telegram · \(cost) ★" : "Пополнить Telegram Stars", action: { [weak self] in self?.proceedWithStarGift() }))
+                actions.append(TextAlertAction(type: .genericAction, title: "Telegram · \(cost) ★", action: { [weak self] in self?.proceedWithStarGift() }))
             }
             actions.append(TextAlertAction(type: .genericAction, title: environment.strings.Common_Cancel, action: {}))
-            let message = design != nil ? "Выбранные модель, фон, рисунок и номер используются в FullGram. При оплате Telegram параметры определяет Telegram." : "Подарок за звёзды FullGram появится в профиле получателя в FullGram. Telegram спишет настоящие звёзды только при выборе Telegram."
-            screen.present(textAlertController(context: component.context, title: canUseLocal ? "С какого баланса отправить?" : "Оплата Telegram Stars", text: message, actions: actions), in: .window(.root))
+            let message = availableInTelegram ? "Telegram использует настоящие звёзды. Подарок Fullgram виден только в Fullgram." : "Этот подарок недоступен в Telegram. Можно отправить его версию Fullgram."
+            screen.present(textAlertController(context: component.context, title: "Выберите баланс", text: message, actions: actions), in: .window(.root))
         }
 
         private func proceedWithStarGift() {
@@ -2229,18 +2227,19 @@ private final class GiftSetupScreenComponent: Component {
 }
 
 public class GiftSetupScreen: ViewControllerComponentContainer, GiftSetupScreenProtocol {
-    public var fullGramDesign: FullGramGrantedNFT?
 
     private static var ordersInFlight = Set<String>()
 
     public static func resumeFullGramDeliveries(context: AccountContext) {
         let actor = context.account.peerId.toInt64()
         for order in FullGramEconomy.shared.demoWallet(accountId: actor)?.pendingGifts ?? [] {
-            deliverFullGramOrder(actor: actor, order: order) { _ in }
+            deliverFullGramOrder(context: context, order: order) { _ in }
         }
     }
 
-    fileprivate static func deliverFullGramOrder(actor: Int64, order: FullGramEconomy.FullGramGiftOrder, completion: @escaping @MainActor (String?) -> Void) {
+    public static func deliverFullGramOrder(context: AccountContext, order: FullGramEconomy.FullGramGiftOrder, completion: @escaping @MainActor (String?) -> Void) {
+        let actor = context.account.peerId.toInt64()
+        let getAccount: @MainActor @Sendable () -> Account = { context.account }
         let item = order.item
         guard ordersInFlight.insert(item.id).inserted else { return }
         var body: [String: Any] = ["order": item.id, "giftId": item.giftId, "title": item.title, "number": item.number,
@@ -2251,14 +2250,35 @@ public class GiftSetupScreen: ViewControllerComponentContainer, GiftSetupScreenP
                 defer { ordersInFlight.remove(item.id) }
                 switch result {
                 case let .success(response):
-                    guard response["id"] is String else { completion("Доставка ожидает подтверждения."); return }
+                    guard let recordId = response["id"] as? String, !recordId.isEmpty else { completion("Доставка ожидает подтверждения."); return }
                     FullGramEconomy.shared.finishGift(accountId: actor, id: item.id, refund: false)
                     FullGramGrantedNFTStore.shared.refreshDeliveries(peerId: order.recipient, force: true)
-                    completion(nil)
+                    guard order.postCard == true else { completion(nil); return }
+                    let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(order.recipient))
+                    let payload = FullGramChatGiftPayload(kind: .nft, giftRecordId: recordId, title: item.title,
+                        emoji: "🎁", number: item.number, starsPrice: order.cost, modelName: item.modelName,
+                        backdropName: item.backdropName, patternName: item.patternName, comment: item.note,
+                        realGiftId: Int64(item.giftId), backdropId: item.backdropId)
+                    let (text, entities) = payload.encodeMessageWithEntities()
+                    let _ = (enqueueMessages(account: getAccount(), peerId: peerId, messages: [
+                        .message(text: text, attributes: [TextEntitiesMessageAttribute(entities: entities),
+                            OutgoingContentInfoMessageAttribute(flags: [.disableLinkPreviews])],
+                            inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil,
+                            replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+                    ]) |> deliverOnMainQueue).startStandalone(next: { ids in
+                        let queued = ids.contains { $0 != nil }
+                        Task { @MainActor in
+                            completion(queued ? nil : "NFT уже в профиле. Карточку не удалось добавить в чат. Повторно оплачивать не нужно.")
+                        }
+                    })
                 case let .failure(error):
                     let status = (error as NSError).code
                     let rejected = (error as NSError).domain == "FullGramAdmin" && [400, 401, 403, 404].contains(status)
                     if rejected { FullGramEconomy.shared.finishGift(accountId: actor, id: item.id, refund: true) }
+                    if rejected && status == 404 {
+                        completion("Сервер Fullgram не нашёл сервис подарков (404). Звёзды Fullgram возвращены. Обратитесь к владельцу сервера.")
+                        return
+                    }
                     completion(rejected ? error.localizedDescription : "Доставка ожидает подтверждения. Повтор будет выполнен с тем же номером заказа.")
                 }
             }

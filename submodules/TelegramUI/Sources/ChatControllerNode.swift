@@ -339,7 +339,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.scheduleLayoutTransitionRequest(.immediate)
     }
 
-    private func fgUpdatePanel(size: CGSize, top: CGFloat, bottom: CGFloat) {
+    private func fgUpdatePanel(size: CGSize, top: CGFloat, bottom: CGFloat, keyboard: CGFloat, transition: ContainedViewLayoutTransition) {
         guard let controller = self.controller else { return }
         let prefs = UserDefaults.standard
         let back = prefs.bool(forKey: "fg.panel.back")
@@ -389,7 +389,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
         let theme = self.chatPresentationInterfaceState.theme
         panel.frame = CGRect(x: 0, y: top, width: size.width, height: max(0, bottom - top))
-        panel.screenMidY = size.height / 2 - top
+        panel.movement = transition
+        panel.screenMidY = (size.height - keyboard) / 2 - top
         panel.refresh(dark: theme.overallDarkAppearance, accent: theme.list.itemAccentColor, ghost: self.context.account.network.fullGramGhostMode.current.allEnabled)
         self.view.bringSubviewToFront(panel)
     }
@@ -3193,7 +3194,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         self.updateHistoryScrollLock()
         
-        self.fgUpdatePanel(size: layout.size, top: max(navigationBarHeight, insets.top) + 6, bottom: min(inputPanelFrame?.minY ?? layout.size.height, layout.size.height - containerInsets.bottom - inputPanelsHeight) - 8)
+        self.fgUpdatePanel(size: layout.size, top: max(navigationBarHeight, insets.top) + 6, bottom: min(inputPanelFrame?.minY ?? layout.size.height, layout.size.height - containerInsets.bottom - inputPanelsHeight) - 8, keyboard: layout.inputHeight ?? 0, transition: transition)
         let navigateButtonsSize = self.navigateButtons.updateLayout(transition: transition)
         var navigateButtonsMinY = layout.size.height - containerInsets.bottom - inputPanelsHeight - navigateButtonsSize.height - 20.0
         if let inputPanelFrame, let textInputPanelNode = self.inputPanelNode as? ChatTextInputPanelNode, let floatingControlFrame = textInputPanelNode.floatingControlFrame {
@@ -6719,6 +6720,7 @@ private final class FullGramChatActions: UIView {
     private let prefs = UserDefaults.standard
     private let items = [("ghost", "eye.slash", "Режим призрака"), ("first", "arrow.up.to.line", "В начало чата"), ("shield", "lock", "Защита снимков")]
     private var controls: [UIButton] = []
+    var movement: ContainedViewLayoutTransition = .immediate
     var screenMidY: CGFloat = 0
 
     override init(frame: CGRect) {
@@ -6772,7 +6774,11 @@ private final class FullGramChatActions: UIView {
         let x = max(0, bounds.width - safeAreaInsets.right - w - 10)
         for (i, button) in visible.enumerated() {
             let origin = CGPoint(x: x, y: y + CGFloat(i) * (h + gap))
-            button.frame = CGRect(origin: origin, size: CGSize(width: w, height: h))
+            let frame = CGRect(origin: origin, size: CGSize(width: w, height: h))
+            if button.frame != frame {
+                let animation: ContainedViewLayoutTransition = button.frame.isEmpty ? .immediate : movement
+                animation.updateFrame(view: button, frame: frame, beginWithCurrentState: true)
+            }
             button.layer.cornerRadius = min(w,h) / 2
             button.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: min(28,min(w,h)*0.49), weight: .medium), forImageIn: .normal)
         }
