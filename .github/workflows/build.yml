@@ -2,13 +2,13 @@ name: Build FullGram
 
 on:
   push:
-    branches: [ master, 'release/**' ]
+    branches: [ codex/verify-fullgram-135 ]
     paths-ignore:
       - 'tools/cloudflare-worker/**'
       - 'assets/**'
       - '**.md'
   pull_request:
-    branches: [ master, 'release/**' ]
+    branches: [ codex/verify-fullgram-135 ]
   workflow_dispatch:
     inputs:
       configuration:
@@ -282,6 +282,7 @@ jobs:
           SOURCE_DIR=/Users/Shared/telegram-ios
           ARTIFACTS_DIR="$GITHUB_WORKSPACE/build/artifacts"
           BAZEL_USER_ROOT=/private/var/tmp/_bazel_containerhost
+          echo "build --keep_going" >> .bazelrc
           BAZEL_ARGS=(--bazelUserRoot="$BAZEL_USER_ROOT")
           if [ "$SKIP_DISK_CACHE" != "true" ]; then
             BAZEL_ARGS+=(--cacheDir=/Users/Shared/bazel-disk-cache)
@@ -518,23 +519,3 @@ jobs:
           path: /Users/Shared/bazel-disk-cache
           key: bazel-disk-v2-xcode27-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('versions.json') }}-${{ github.sha }}
 
-      - name: Create GitHub Release
-        if: success() && ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/'))) || (github.event_name == 'workflow_dispatch' && inputs.create_release))
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG="build-${BUILD_NUMBER}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            TAG="${TAG}-r${GITHUB_RUN_NUMBER}"
-          fi
-
-          FILES=("build/artifacts/Fullgram.ipa")
-          if [ -f "build/artifacts/Telegram.DSYMs.zip" ]; then
-            FILES+=("build/artifacts/Telegram.DSYMs.zip")
-          fi
-
-          gh release create "$TAG" "${FILES[@]}" \
-            --prerelease \
-            --title "FullGram v1.8.0 (${APP_VERSION} • ${BUILD_NUMBER})" \
-            --notes "FullGram v1.8.0 (${APP_VERSION} • ${BUILD_NUMBER}) from commit ${GITHUB_SHA}."
