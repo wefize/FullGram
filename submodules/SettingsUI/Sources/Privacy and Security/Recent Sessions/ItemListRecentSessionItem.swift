@@ -299,16 +299,13 @@ class ItemListRecentSessionItemNode: ItemListRevealOptionsItemNode {
             if !item.session.deviceModel.isEmpty {
                 deviceString = item.session.deviceModel
             }
-            if item.session.isCurrent, let alias = UserDefaults.standard.string(forKey: "fg.panel.alias"), !alias.isEmpty {
-                deviceString = alias
-            }
-            
+
             var updatedIcon: UIImage?
             if item.session != currentItem?.session {
                 updatedIcon = iconForSession(item.session).0
             }
             
-            let appString = "\(item.session.isCurrent ? "Fullgram" : item.session.appName) \(appVersion)"
+            let appString = "\(item.session.appName) \(appVersion)"
             
             titleAttributedString = NSAttributedString(string: deviceString, font: titleFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor)
             appAttributedString = NSAttributedString(string: appString, font: textFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor)
