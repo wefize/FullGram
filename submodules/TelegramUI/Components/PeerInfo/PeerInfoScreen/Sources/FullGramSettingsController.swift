@@ -5435,15 +5435,16 @@ private final class FullGramPanelSettings: UITableViewController {
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
         let (id, name) = sections[path.section].1[path.row]
         let k = key(path)
-        cell.textLabel?.text = name
-        cell.textLabel?.numberOfLines = 2
-        cell.textLabel?.font = .systemFont(ofSize: 16)
+        var content = UIListContentConfiguration.valueCell()
+        content.text = name
+        content.textProperties.numberOfLines = 2
+        content.textProperties.font = .systemFont(ofSize: 16)
         cell.selectionStyle = .none
         if id == "alias" {
-            cell.detailTextLabel?.text = prefs.string(forKey: k)
+            content.secondaryText = prefs.string(forKey: k)
             cell.accessoryType = .disclosureIndicator
         } else if id == "reset" {
-            cell.textLabel?.textColor = view.tintColor
+            content.textProperties.color = view.tintColor
         } else if id == "barWidth" || id == "barHeight" {
             let slider = UISlider(frame: CGRect(x: 0, y: 0, width: 140, height: 36))
             slider.minimumValue = id == "barWidth" ? 65 : 56
@@ -5452,9 +5453,11 @@ private final class FullGramPanelSettings: UITableViewController {
             slider.isEnabled = id != "barWidth" || !prefs.bool(forKey: "fg.panel.wide")
             slider.accessibilityLabel = name
             let render: (Float) -> Void = { [weak cell] v in
-                cell?.textLabel?.text = name + " " + String(Int(v.rounded())) + (id == "barWidth" ? "%" : "")
+                guard var config = cell?.contentConfiguration as? UIListContentConfiguration else { return }
+                config.text = name + " " + String(Int(v.rounded())) + (id == "barWidth" ? "%" : "")
+                cell?.contentConfiguration = config
             }
-            render(slider.value)
+            content.text = name + " " + String(Int(slider.value)) + (id == "barWidth" ? "%" : "")
             slider.addAction(UIAction { [weak slider, weak self] _ in
                 guard let slider, let self else { return }
                 self.prefs.set(Int(slider.value.rounded()), forKey: k)
@@ -5473,6 +5476,7 @@ private final class FullGramPanelSettings: UITableViewController {
             }, for: .valueChanged)
             cell.accessoryView = toggle
         }
+        cell.contentConfiguration = content
         return cell
     }
     override func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
