@@ -964,12 +964,12 @@ public final class TabBarComponent: Component {
             var tabsSize = itemsLayout.size
             if component.axis == .horizontal && !component.isCompact && search?.isActive != true {
                 if component.fgWide || component.fgWidth > 0 {
-                    let fraction = component.fgWide ? 1 : CGFloat(max(65, min(100, component.fgWidth))) / 100
+                    let fraction = component.fgWide ? 1 : CGFloat(max(40, min(100, component.fgWidth))) / 100
                     let minimum = CGFloat(component.items.count) * 44 + 8
                     tabsSize.width = min(availableLength, max(minimum, availableLength * fraction))
                 }
                 if component.fgHeight > 0 {
-                    tabsSize.height = CGFloat(min(80, max(56, component.fgHeight)))
+                    tabsSize.height = CGFloat(min(80, max(44, component.fgHeight)))
                 }
             }
 
@@ -1018,7 +1018,7 @@ public final class TabBarComponent: Component {
                         item: item,
                         theme: component.theme,
                         isSearchActive: search?.isActive == true,
-                        showsTitle: !component.isCompact && !component.fgNoLabels,
+                        showsTitle: !component.isCompact && !component.fgNoLabels && tabsSize.height >= 56,
                         isSelected: false,
                         tintSelectedItem: component.tintSelectedItem,
                         isSystemLayout: isSystemLayout,
@@ -1033,7 +1033,7 @@ public final class TabBarComponent: Component {
                         item: item,
                         theme: component.theme,
                         isSearchActive: search?.isActive == true,
-                        showsTitle: !component.isCompact && !component.fgNoLabels,
+                        showsTitle: !component.isCompact && !component.fgNoLabels && tabsSize.height >= 56,
                         isSelected: true,
                         tintSelectedItem: component.tintSelectedItem,
                         isSystemLayout: isSystemLayout,

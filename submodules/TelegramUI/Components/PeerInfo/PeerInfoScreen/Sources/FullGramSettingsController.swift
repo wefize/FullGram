@@ -882,9 +882,9 @@ private enum FullGramPrivacyCategoryEntry: ItemListNodeEntry {
         case .deviceHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: "МОЁ УСТРОЙСТВО", sectionId: self.section)
         case let .deviceName(label):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Подпись устройства", label: label, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: arguments.editDevice)
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Название устройства", label: label, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: arguments.editDevice)
         case .deviceInfo:
-            return ItemListTextItem(presentationData: presentationData, text: .plain("После перезапуска Fullgram передаёт подпись вместе с моделью устройства в Telegram. Она может быть видна на других устройствах вашего аккаунта."), sectionId: self.section)
+            return ItemListTextItem(presentationData: presentationData, text: .plain("После перезапуска в поле модели устройства Telegram получит только выбранное название. Оставьте поле пустым, чтобы вернуть стандартную модель."), sectionId: self.section)
         case let .storiesHeader(text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .anonymousStories(value):
@@ -926,7 +926,7 @@ func fullGramPrivacyCategoryController(context: AccountContext) -> ViewControlle
             context.sharedContext.applicationBindings.presentNativeController(nav)
         },
         editDevice: {
-            let alert = UIAlertController(title: "Подпись устройства", message: "Подпись будет передана в Telegram. Оставьте поле пустым, чтобы убрать её.", preferredStyle: .alert)
+            let alert = UIAlertController(title: "Название устройства", message: "Название будет видно на других устройствах вашего аккаунта. Пустое поле возвращает стандартную модель.", preferredStyle: .alert)
             alert.addTextField { field in
                 field.placeholder = "Например, Личный"
                 field.text = prefs.string(forKey: "fg.device.publicLabel")
@@ -5493,10 +5493,11 @@ func fullGramAutoResponderController(context: AccountContext) -> ViewController 
 private final class FullGramPanelSettings: UITableViewController {
     var showActions = false
     private lazy var sections: [(String, [(String,String)], String)] = self.showActions ? [
-        ("Быстрые действия", [("enabled","Кнопки в чате"),("ghost","Режим призрака"),("first","В начало чата"),("shield","Скрывать данные на снимках"),("width","Ширина"),("height","Высота"),("reset","Сбросить размер кнопок")], "Кнопки находятся справа по центру чата. Замок скрывает на снимках имя, статус, аватарку и закреплённое сообщение."),
+        ("Быстрые действия", [("enabled","Кнопки в чате"),("ghost","Режим призрака"),("first","В начало чата"),("shield","Скрывать данные на снимках"),("left","Перенести кнопки на левую сторону экрана"),("vertical","Позиция"),("edge","Отступ"),("width","Ширина"),("height","Высота"),("reset","Сбросить размер и положение")], "Позиция по высоте от 0 % вверху до 100 % внизу. Отступ задаёт расстояние от выбранного края. Замок скрывает на снимках имя, статус, аватарку и закреплённое сообщение."),
     ] : [
         ("Кнопки в чате", [("actions","Настроить быстрые действия")], "Включение, выбор кнопок, ширина и высота."),
-        ("Нижняя панель", [("contacts","Скрыть контакты"),("calls","Скрыть звонки"),("news","Скрыть новости"),("labels","Скрыть подписи"),("wide","Широкая панель"),("barWidth","Ширина"),("barHeight","Высота")], "Размеры применяются к плавающей панели. В широком режиме панель занимает всю доступную ширину."),
+        ("Каналы", [("channelBar","Панель в каналах")], "Обычная панель позволяет подписаться и управлять звуком. В режиме «Только подписаться» после подписки панель исчезает."),
+        ("Нижняя панель", [("contacts","Скрыть контакты"),("calls","Скрыть звонки"),("news","Скрыть новости"),("labels","Скрыть подписи"),("wide","Широкая панель"),("barWidth","Ширина"),("barHeight","Высота")], "Минимальная ширина зависит от числа вкладок. При высоте меньше 56 подписи скрываются. В широком режиме панель занимает всю доступную ширину."),
         ("Шапка чата", [("back","Скрыть кнопку назад"),("title","Скрыть имя и статус"),("avatar","Скрыть аватарку"),("pin","Скрыть закреплённые сообщения"),("bot","Скрыть бизнес-бота")], "Вернуться к чатам можно свайпом от левого края."),
     ]
     private let prefs = UserDefaults.standard
@@ -5516,6 +5517,9 @@ private final class FullGramPanelSettings: UITableViewController {
         }
         if FullGramExtras.shared.hideListSeparators { tableView.separatorStyle = .none }
         tableView.rowHeight = 56
+    }
+    override func tableView(_ tableView: UITableView, heightForRowAt path: IndexPath) -> CGFloat {
+        return key(path) == "fg.panel.left" ? 78 : 56
     }
     @objc private func done() { dismiss(animated: true) }
     override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
@@ -5540,24 +5544,53 @@ private final class FullGramPanelSettings: UITableViewController {
             background.backgroundColor = UIColor(white: 0.035, alpha: 1)
             cell.backgroundConfiguration = background
         }
-        if id == "actions" {
+        if id == "left" { content.textProperties.numberOfLines = 3 }
+        if id == "channelBar" {
+            let options = ["Новая", "Обычная", "Только подписаться"]
+            let mode = prefs.integer(forKey: k)
+            let current = options.indices.contains(mode) ? mode : 0
+            let button = UIButton(type: .system)
+            button.setTitle(options[current] + " ▾", for: .normal)
+            button.sizeToFit()
+            button.frame.size = CGSize(width: min(155, button.bounds.width + 8), height: 44)
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.showsMenuAsPrimaryAction = true
+            button.menu = UIMenu(children: options.enumerated().map { index, title in
+                UIAction(title: title, state: index == current ? .on : .off) { [weak self] _ in
+                    guard let self else { return }
+                    self.prefs.set(index, forKey: k)
+                    self.tableView.reloadData()
+                    self.changed()
+                }
+            })
+            cell.accessoryView = button
+        } else if id == "actions" {
             cell.accessoryType = .disclosureIndicator
             cell.selectionStyle = .default
         } else if id == "reset" {
             content.textProperties.color = view.tintColor
-        } else if ["barWidth","barHeight","width","height"].contains(id) {
+        } else if ["barWidth","barHeight","width","height","edge","vertical"].contains(id) {
             let slider = UISlider(frame: CGRect(x: 0, y: 0, width: 140, height: 36))
-            slider.minimumValue = id == "barWidth" ? 65 : (id == "barHeight" ? 56 : 28)
-            slider.maximumValue = id == "barWidth" ? 100 : 80
-            slider.value = Float(prefs.object(forKey: k) as? Int ?? (id == "barWidth" ? 100 : (id == "barHeight" ? 64 : 28)))
+            let limits: (min: Int, max: Int, initial: Int)
+            switch id {
+            case "barWidth": limits = (40, 100, 100)
+            case "barHeight": limits = (44, 80, 64)
+            case "vertical": limits = (0, 100, 50)
+            case "edge": limits = (0, 100, 10)
+            default: limits = (28, 80, 28)
+            }
+            let suffix = (id == "barWidth" || id == "vertical") ? "%" : ""
+            slider.minimumValue = Float(limits.min)
+            slider.maximumValue = Float(limits.max)
+            slider.value = Float(prefs.object(forKey: k) as? Int ?? limits.initial)
             slider.isEnabled = id != "barWidth" || !prefs.bool(forKey: "fg.panel.wide")
             slider.accessibilityLabel = name
             let render: (Float) -> Void = { [weak cell] v in
                 guard var config = cell?.contentConfiguration as? UIListContentConfiguration else { return }
-                config.text = name + " " + String(Int(v.rounded())) + (id == "barWidth" ? "%" : "")
+                config.text = name + " " + String(Int(v.rounded())) + suffix
                 cell?.contentConfiguration = config
             }
-            content.text = name + " " + String(Int(slider.value)) + (id == "barWidth" ? "%" : "")
+            content.text = name + " " + String(Int(slider.value)) + suffix
             slider.addAction(UIAction { [weak slider, weak self] _ in
                 guard let slider, let self else { return }
                 self.prefs.set(Int(slider.value.rounded()), forKey: k)
@@ -5582,7 +5615,7 @@ private final class FullGramPanelSettings: UITableViewController {
     override func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
         let k = key(path)
         if k == "fg.panel.reset" {
-            for id in ["width","height","pos.ghost","pos.first","pos.shield","pos.map"] { prefs.removeObject(forKey: "fg.panel." + id) }
+            for id in ["width","height","left","vertical","edge","pos.ghost","pos.first","pos.shield","pos.map"] { prefs.removeObject(forKey: "fg.panel." + id) }
             tableView.reloadData()
             changed()
         } else if k == "fg.panel.actions" {

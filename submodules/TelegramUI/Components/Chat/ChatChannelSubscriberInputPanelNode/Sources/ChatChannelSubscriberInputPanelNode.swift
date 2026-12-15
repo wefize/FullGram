@@ -25,6 +25,16 @@ import NewsFeedSupport
 import NewsChannelIsland
 import ChatOverscrollIsland
 
+public enum FullGramChannelBarMode: Int {
+    case standard = 0
+    case classic = 1
+    case subscribeOnly = 2
+
+    public static var current: FullGramChannelBarMode {
+        return FullGramChannelBarMode(rawValue: UserDefaults.standard.integer(forKey: "fg.panel.channelBar")) ?? .standard
+    }
+}
+
 private enum SubscriberAction: Equatable, Hashable {
     case join
     case joinGroup
@@ -128,7 +138,7 @@ private func actionForPeer(context: AccountContext, peer: EnginePeer, interfaceS
                 isBroadcast = true
             }
             // Before the participation switch below: a light join (in_news, not joined) shows the News states.
-            switch newsChannelBarAction(isBroadcast: isBroadcast, isInNews: channel.flags.contains(.isInNews), participation: participation, isMuted: isMuted, featureEnabled: isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isPremium: context.isPremium), pending: pending) {
+            switch newsChannelBarAction(isBroadcast: isBroadcast, isInNews: channel.flags.contains(.isInNews), participation: participation, isMuted: isMuted, featureEnabled: FullGramChannelBarMode.current == .standard && isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isPremium: context.isPremium), pending: pending) {
             case .addToNews:
                 return .addToNews
             case .addedToNews:
@@ -138,7 +148,7 @@ private func actionForPeer(context: AccountContext, peer: EnginePeer, interfaceS
             case .existing:
                 break
             }
-            if case .broadcast = channel.info, isJoining {
+            if case .broadcast = channel.info, isJoining, FullGramChannelBarMode.current != .subscribeOnly {
                 if isMuted {
                     return .unmuteNotifications
                 } else {
@@ -353,6 +363,7 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
         
         switch action {
         case .join, .joinGroup, .applyToJoin:
+            guard !self.isJoining else { return }
             self.startJoin(context: context, peer: EnginePeer(peer))
         case .addToNews:
             guard self.pending.acceptsTap else {
@@ -914,11 +925,15 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
             islandContent = nil
         }
         
+        var subscribeOnly = false
         var displayGift = false
         var displaySuggestPost = false
         var displayHelp = false
         
         if let peer = interfaceState.renderedPeer?.peer as? TelegramChannel {
+            if case .broadcast = peer.info, self.action == .join {
+                subscribeOnly = FullGramChannelBarMode.current == .subscribeOnly
+            }
             if case .broadcast = peer.info, interfaceState.starGiftsAvailable {
                 displayGift = true
             }
@@ -937,7 +952,7 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
         rightInset += compactBottomSideInset
         
         var leftPanelItems: [GlassControlGroupComponent.Item] = []
-        if displaySuggestPost {
+        if displaySuggestPost && !subscribeOnly {
             leftPanelItems.append(GlassControlGroupComponent.Item(
                 id: "suggestPost",
                 content: .icon("Chat/Input/Accessory Panels/SuggestPost"),
@@ -946,7 +961,7 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
                 }
             ))
         }
-        if displayGift {
+        if displayGift && !subscribeOnly {
             leftPanelItems.append(GlassControlGroupComponent.Item(
                 id: "gift",
                 content: .icon("Chat/Input/Accessory Panels/Gift"),
@@ -982,7 +997,7 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
         }
         
         var rightPanelItems: [GlassControlGroupComponent.Item] = []
-        if !canJoinInaccessibleCommunityChat(interfaceState) {
+        if !subscribeOnly && !canJoinInaccessibleCommunityChat(interfaceState) {
             rightPanelItems.append(GlassControlGroupComponent.Item(
                 id: "search",
                 content: .icon("Chat List/SearchIcon"),

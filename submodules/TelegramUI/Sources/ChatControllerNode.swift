@@ -339,7 +339,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.scheduleLayoutTransitionRequest(.immediate)
     }
 
-    private func fgUpdatePanel(size: CGSize, top: CGFloat, bottom: CGFloat, keyboard: CGFloat, transition: ContainedViewLayoutTransition) {
+    private func fgUpdatePanel(size: CGSize, top: CGFloat, bottom: CGFloat, keyboard: CGFloat, navigationFrame: CGRect, transition: ContainedViewLayoutTransition) {
         guard let controller = self.controller else { return }
         let prefs = UserDefaults.standard
         let back = prefs.bool(forKey: "fg.panel.back")
@@ -390,6 +390,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         let theme = self.chatPresentationInterfaceState.theme
         panel.frame = CGRect(x: 0, y: top, width: size.width, height: max(0, bottom - top))
         panel.movement = transition
+        panel.navigationFrame = navigationFrame.offsetBy(dx: 0, dy: -top)
+        panel.navigationAtBottom = self.historyNode.rotated
         panel.screenMidY = (size.height - keyboard) / 2 - top
         panel.refresh(dark: theme.overallDarkAppearance, accent: theme.list.itemAccentColor, ghost: self.context.account.network.fullGramGhostMode.current.allEnabled)
         self.view.bringSubviewToFront(panel)
@@ -3194,7 +3196,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         self.updateHistoryScrollLock()
         
-        self.fgUpdatePanel(size: layout.size, top: max(navigationBarHeight, insets.top) + 6, bottom: min(inputPanelFrame?.minY ?? layout.size.height, layout.size.height - containerInsets.bottom - inputPanelsHeight) - 8, keyboard: layout.inputHeight ?? 0, transition: transition)
         let navigateButtonsSize = self.navigateButtons.updateLayout(transition: transition)
         var navigateButtonsMinY = layout.size.height - containerInsets.bottom - inputPanelsHeight - navigateButtonsSize.height - 20.0
         if let inputPanelFrame, let textInputPanelNode = self.inputPanelNode as? ChatTextInputPanelNode, let floatingControlFrame = textInputPanelNode.floatingControlFrame {
@@ -3327,6 +3328,15 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         transition.updateFrame(node: self.navigateButtons, frame: apparentNavigateButtonsFrame)
         self.navigateButtons.update(rect: apparentNavigateButtonsFrame, within: layout.size, transition: transition)
+        // The scroll button can appear without a new container layout. Reserve its slot even while hidden.
+        self.fgUpdatePanel(
+            size: layout.size,
+            top: max(navigationBarHeight, insets.top) + 6,
+            bottom: min(inputPanelFrame?.minY ?? layout.size.height, layout.size.height - containerInsets.bottom - inputPanelsHeight) - 8,
+            keyboard: layout.inputHeight ?? 0,
+            navigationFrame: apparentNavigateButtonsFrame,
+            transition: transition
+        )
 
         if self.isCompanionEligible && self.historyNode.rotated {
             let companionSize = CGSize(width: 119.0, height: 119.0)
@@ -6721,6 +6731,8 @@ private final class FullGramChatActions: UIView {
     private let items = [("ghost", "eye.slash", "Режим призрака"), ("first", "arrow.up.to.line", "В начало чата"), ("shield", "lock", "Защита снимков")]
     private var controls: [UIButton] = []
     var movement: ContainedViewLayoutTransition = .immediate
+    var navigationFrame: CGRect = .zero
+    var navigationAtBottom = true
     var screenMidY: CGFloat = 0
 
     override init(frame: CGRect) {
@@ -6766,12 +6778,36 @@ private final class FullGramChatActions: UIView {
         let visible = controls.filter { !$0.isHidden }
         guard !visible.isEmpty else { return }
         let count = CGFloat(visible.count)
-        let h = min(dimension(1), bounds.height / count)
+        let left = prefs.bool(forKey: "fg.panel.left")
+        let edge = CGFloat(min(100, max(0, prefs.object(forKey: "fg.panel.edge") as? Int ?? 10)))
+        let position = CGFloat(min(100, max(0, prefs.object(forKey: "fg.panel.vertical") as? Int ?? 50))) / 100
         let w = dimension(0)
-        let gap = min(8, max(0, bounds.height - h * count) / max(1, count - 1))
+        let minX = safeAreaInsets.left
+        let maxX = max(minX, bounds.width - safeAreaInsets.right - w)
+        var x = left ? min(maxX, minX + edge) : max(minX, maxX - edge)
+        var upper: CGFloat = 0
+        var lower = bounds.height
+        if x + w > navigationFrame.minX - 10 && x < navigationFrame.maxX + 10 {
+            if navigationAtBottom {
+                lower = min(lower, max(0, navigationFrame.minY - 12))
+            } else {
+                upper = max(0, min(lower, navigationFrame.maxY + 12))
+            }
+            // In landscape move inward if the keyboard leaves too little room for tappable buttons.
+            if lower - upper < count * 28, navigationFrame.minX - w - 12 >= minX {
+                x = navigationFrame.minX - w - 12
+                upper = 0
+                lower = bounds.height
+            }
+        }
+        let room = lower - upper
+        let h = min(dimension(1), room / count)
+        let gap = min(8, max(0, room - h * count) / max(1, count - 1))
         let span = count * h + (count - 1) * gap
-        let y = min(max(0, bounds.height - span), max(0, screenMidY - span / 2))
-        let x = max(0, bounds.width - safeAreaInsets.right - w - 10)
+        let last = max(upper, lower - span)
+        let margin = (last - upper) * 0.2
+        let middle = min(last - margin, max(upper + margin, screenMidY - span / 2))
+        let y = position < 0.5 ? upper + (middle - upper) * position * 2 : middle + (last - middle) * (position * 2 - 1)
         for (i, button) in visible.enumerated() {
             let origin = CGPoint(x: x, y: y + CGFloat(i) * (h + gap))
             let frame = CGRect(origin: origin, size: CGSize(width: w, height: h))

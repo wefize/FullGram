@@ -574,11 +574,10 @@ func initializedNetwork(accountId: AccountRecordId, arguments: NetworkInitializa
             
             var apiEnvironment = MTApiEnvironment(deviceModelName: arguments.deviceModelName)
             
-            if !supplementary, arguments.deviceModelName == nil, let model = apiEnvironment.deviceModel {
-                // Keep the hardware identity. Only transmit labels saved with the sharing notice.
-                let label = UserDefaults.standard.string(forKey: "fg.device.publicLabel") ?? ""
-                let suffix = label.isEmpty ? "Fullgram" : "Fullgram · " + label
-                apiEnvironment = MTApiEnvironment(deviceModelName: model + " · " + suffix)
+            if !supplementary, arguments.deviceModelName == nil,
+               let label = UserDefaults.standard.string(forKey: "fg.device.publicLabel")?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !label.isEmpty {
+                apiEnvironment = MTApiEnvironment(deviceModelName: label)
             }
             apiEnvironment.apiId = arguments.apiId
             apiEnvironment.langPack = arguments.languagesCategory
