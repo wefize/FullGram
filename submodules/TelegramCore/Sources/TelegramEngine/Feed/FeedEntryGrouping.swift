@@ -271,3 +271,32 @@ let forYouRefreshBatchLimit: Int32 = 100
 func forYouSnapshotItems(_ list: [EngineForYouItem], maxItems: Int) -> [EngineForYouItem] {
     return Array(list.prefix(maxItems))
 }
+
+// Reuse locally visible channel messages without changing membership or server feed state.
+func fullGramNewsPosts(transaction: Transaction, accountId: PeerId, query: String? = nil) -> [EngineFeedEntry] {
+    var ids = FullGramLocalNews.channels(accountId)
+    let peers = transaction.getChatListPeers(groupId: .root, filterPredicate: nil, additionalFilter: { peer in
+        guard let channel = peer as? TelegramChannel, case .broadcast = channel.info else { return false }
+        return channel.participationStatus == .member
+    })
+    for peer in peers.prefix(100) {
+        ids.insert(peer.id)
+    }
+    var messages: [FeedPageMessage] = []
+    for id in ids {
+        guard let channel = transaction.getPeer(id) as? TelegramChannel, case .broadcast = channel.info else { continue }
+        switch channel.participationStatus {
+        case .member: break
+        case .left:
+            guard channel.username != nil || channel.usernames.contains(where: { $0.flags.contains(.isActive) }) else { continue }
+        case .kicked: continue
+        }
+        transaction.scanTopMessages(peerId: id, namespace: Namespaces.Message.Cloud, limit: 10) { message in
+            if message.media.contains(where: { $0 is TelegramMediaAction }) { return true }
+            if let query, !query.isEmpty, !message.text.localizedCaseInsensitiveContains(query) { return true }
+            messages.append(FeedPageMessage(id: message.id, timestamp: message.timestamp, groupingKey: message.groupingKey))
+            return true
+        }
+    }
+    return groupFeedMessages(messages).sorted { $0.position > $1.position }
+}

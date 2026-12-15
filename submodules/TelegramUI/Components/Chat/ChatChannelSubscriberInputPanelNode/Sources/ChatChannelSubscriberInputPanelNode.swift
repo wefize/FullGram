@@ -138,7 +138,10 @@ private func actionForPeer(context: AccountContext, peer: EnginePeer, interfaceS
                 isBroadcast = true
             }
             // Before the participation switch below: a light join (in_news, not joined) shows the News states.
-            switch newsChannelBarAction(isBroadcast: isBroadcast, isInNews: channel.flags.contains(.isInNews), participation: participation, isMuted: isMuted, featureEnabled: FullGramChannelBarMode.current == .standard && isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isPremium: context.isPremium), pending: pending) {
+            let accountId = context.account.peerId
+            let local = FullGramLocalNews.active(accountId)
+            let inNews = local ? FullGramLocalNews.channels(accountId).contains(channel.id) : channel.flags.contains(.isInNews)
+            switch newsChannelBarAction(isBroadcast: isBroadcast, isInNews: inNews, participation: participation, isMuted: isMuted, featureEnabled: FullGramChannelBarMode.current == .standard && (FullGramLocalNews.active(context.account.peerId) || (context.isPremium && isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isPremium: context.isPremium))), pending: pending) {
             case .addToNews:
                 return .addToNews
             case .addedToNews:
@@ -370,6 +373,17 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
                 return
             }
             self.haptic.impact(.light, intensity: NewsIslandMetrics.changeHapticIntensity)
+            if FullGramLocalNews.active(context.account.peerId) {
+                if let removal = self.pendingRemoval {
+                    self.pendingRemoval = nil
+                    self.barToast?.dismiss()
+                    removal.commit(completion: { [weak self] in self?.relayoutPanel() })
+                }
+                FullGramLocalNews.setChannel(peer.id, accountId: context.account.peerId, added: true)
+                self.relayoutPanel()
+                self.presentBarToast(.addedToNews, title: EnginePeer(peer).compactDisplayTitle)
+                return
+            }
             if let pendingRemoval = self.pendingRemoval {
                 // Add to News on a channel still joined would change nothing, and a join sent before the server has
                 // the leave can be undone by it: the deferred leave goes first, and Add to News waits until the
@@ -658,6 +672,13 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
                 return
             }
             self.haptic.impact(.light, intensity: NewsIslandMetrics.changeHapticIntensity)
+            if FullGramLocalNews.active(context.account.peerId) {
+                FullGramLocalNews.setChannel(peerId, accountId: context.account.peerId, added: false)
+                self.relayoutPanel()
+                self.presentBarToast(.removedFromNews, title: title)
+                landed()
+                return
+            }
             self.removeFromNewsRequest = NewsChannelBarRequest(kind: .removeFromNews)
             self.removeFromNewsRequest?.answer(at: CACurrentMediaTime())
             self.settleAnsweredRequest()

@@ -239,7 +239,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         contactsController.switchToChatsController = {  [weak self] in
             self?.openChatsController(activateSearch: false)
         }
-        if !showNewsTab && !config.bool(forKey: "fg.panel.contacts") {
+        if (!showNewsTab || config.bool(forKey: "fg.panel.news")) && !config.bool(forKey: "fg.panel.contacts") {
             controllers.append(contactsController)
         }
         
@@ -300,7 +300,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             return
         }
         var controllers: [ViewController] = []
-        if !showNewsTab && !config.bool(forKey: "fg.panel.contacts") {
+        if (!showNewsTab || config.bool(forKey: "fg.panel.news")) && !config.bool(forKey: "fg.panel.contacts") {
             controllers.append(self.contactsController!)
         }
         if showCallsTab && !config.bool(forKey: "fg.panel.calls") {

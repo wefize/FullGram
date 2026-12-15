@@ -174,7 +174,7 @@ final class AuthorizedApplicationContext {
         self.showCallsTab = showCallsTab
         // `context.isPremium` is the stored account peer's from the context's creation (`AccountInitialData.premium`), so
         // under `news_feed = premium` a Premium account's tab bar is built with News, not given it once the peer is read.
-        self.showNewsTab = isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isPremium: context.isPremium)
+        self.showNewsTab = (FullGramLocalNews.active(context.account.peerId) || (context.isPremium && isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isPremium: context.isPremium)))
         // Before the root controller: its chat list comes from the factory, which follows this decision.
         let _ = context.sharedContextImpl.latchChatListV2(appConfiguration: context.currentAppConfiguration.with { $0 }, accountId: context.account.id)
         // Before the root controller too: its Settings tab follows this decision.
@@ -848,12 +848,20 @@ final class AuthorizedApplicationContext {
         // `news_feed = premium` follows the account's Premium status too: the tab comes and goes with a subscription.
         let isPremiumSignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
         |> map { peer -> Bool in
-            return peer?.isPremium ?? false
+            return peer?.isServerPremium ?? false
         }
         |> distinctUntilChanged
-        self.showNewsTabDisposable = (combineLatest(context.appConfiguration, isPremiumSignal)
-        |> map { appConfiguration, isPremium -> Bool in
-            return isNewsFeedEnabled(appConfiguration: appConfiguration, isPremium: isPremium)
+        let localNewsSignal = Signal<Bool, NoError> { subscriber in
+            let observer = NotificationCenter.default.addObserver(forName: FullGramExtras.didChangeNotification, object: nil, queue: nil) { _ in
+                subscriber.putNext(FullGramExtras.shared.localPremium)
+            }
+            subscriber.putNext(FullGramExtras.shared.localPremium)
+            return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+        }
+        |> distinctUntilChanged
+        self.showNewsTabDisposable = (combineLatest(context.appConfiguration, isPremiumSignal, localNewsSignal)
+        |> map { appConfiguration, isPremium, localPremium -> Bool in
+            return isPremium ? isNewsFeedEnabled(appConfiguration: appConfiguration, isPremium: true) : localPremium
         }
         |> distinctUntilChanged
         |> deliverOnMainQueue).start(next: { [weak self] value in

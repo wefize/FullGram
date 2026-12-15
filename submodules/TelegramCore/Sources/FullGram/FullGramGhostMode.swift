@@ -573,6 +573,30 @@ public enum FullGramDisplayOptions {
     }
 }
 
+public enum FullGramLocalNews {
+    public static func active(_ accountId: PeerId) -> Bool {
+        return FullGramExtras.shared.localPremium && FullGramLocalPremium.isLocalOnlyPremium(peerId: accountId)
+    }
+
+    private static func key(_ accountId: PeerId) -> String {
+        return "fg.news.channels.\(accountId.toInt64())"
+    }
+
+    public static func channels(_ accountId: PeerId) -> Set<PeerId> {
+        let values = UserDefaults.standard.stringArray(forKey: key(accountId)) ?? []
+        return Set(values.compactMap { value -> PeerId? in
+            guard let id = Int64(value) else { return nil }
+            return PeerId(id)
+        })
+    }
+
+    public static func setChannel(_ id: PeerId, accountId: PeerId, added: Bool) {
+        var ids = channels(accountId)
+        if added { ids.insert(id) } else { ids.remove(id) }
+        UserDefaults.standard.set(ids.map { String($0.toInt64()) }, forKey: key(accountId))
+    }
+}
+
 public enum FullGramLocalPremium {
     public static func isLocalOnlyPremium(peerId: PeerId) -> Bool {
         self.lock.lock()

@@ -893,7 +893,11 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         self.releaseRequestsIfNeeded()
         self.isScreenVisible = true
         self.refreshController.isScreenVisible = true
-        self.added.feed.revalidate()
+        if FullGramLocalNews.active(self.context.account.peerId) {
+            self.added.feed.reload()
+        } else {
+            self.added.feed.revalidate()
+        }
         // For you fetches a new batch, put above the rows under its New posts pill.
         self.forYou.refreshOnOpen()
         self.updateReadMetricsState()

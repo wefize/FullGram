@@ -39,6 +39,18 @@ struct AddedFeedServices {
 
 /// One `feed.getFeed` page, stored and grouped (newest first). nil on a network error.
 private func fetchAddedFeedPage(services: AddedFeedServices, filterId: Int32, offsetToMaxRead: Bool, offsetPosition: EngineFeedPosition?, addOffset: Int32, limit: Int32) -> Signal<AddedFeedPage?, NoError> {
+    if FullGramLocalNews.active(services.accountPeerId) {
+        return services.postbox.transaction { transaction -> AddedFeedPage? in
+            var entries = fullGramNewsPosts(transaction: transaction, accountId: services.accountPeerId)
+            if let offsetPosition {
+                entries = entries.filter { addOffset < 0 ? $0.position > offsetPosition : $0.position < offsetPosition }
+                if addOffset < 0 {
+                    entries = Array(entries.suffix(Int(limit)))
+                }
+            }
+            return AddedFeedPage(entries: Array(entries.prefix(Int(limit))), readMaxPosition: nil)
+        }
+    }
 #if TELEGRAM_NEWS_FEED_API
     var flags: Int32 = 0
     if offsetPosition != nil {
@@ -112,6 +124,7 @@ final class AddedFeedContextImpl {
 
         let cacheEntryId = addedFeedCacheEntryId(filterId: filterId)
         self.cacheDisposable.set((services.postbox.transaction { transaction -> CachedAddedFeed? in
+            guard !FullGramLocalNews.active(services.accountPeerId) else { return nil }
             return transaction.retrieveItemCacheEntry(id: cacheEntryId)?.get(CachedAddedFeed.self)
         }
         |> deliverOn(queue)).start(next: { [weak self] cached in
@@ -386,6 +399,7 @@ final class AddedFeedContextImpl {
         self.pendingReadPosition = nil
         let services = self.services
         let filterId = self.filterId
+        guard !FullGramLocalNews.active(services.accountPeerId) else { return }
         let applyLocally = services.postbox.transaction { transaction -> Void in
             applyFeedReadState(transaction: transaction, filterId: filterId, maxPosition: position)
         }
@@ -410,6 +424,7 @@ final class AddedFeedContextImpl {
     }
 
     private func persist() {
+        guard !FullGramLocalNews.active(self.services.accountPeerId) else { return }
         let cached = CachedAddedFeed(entries: Array(self.state.entries.prefix(addedFeedSnapshotLimit)), readMaxPosition: self.state.readMaxPosition)
         let entryId = addedFeedCacheEntryId(filterId: self.filterId)
         let _ = self.services.postbox.transaction({ transaction -> Void in

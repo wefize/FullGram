@@ -53,6 +53,12 @@ func requestForYouBatch(
 /// `query` the batch is the server's search results instead of the feed's next batch; `refresh` is set for a
 /// `refresh()`'s batch only.
 private func fetchForYouBatch(account: Account, query: String?, limit: Int32, refresh: Bool) -> Signal<[EngineForYouItem]?, NoError> {
+    if FullGramLocalNews.active(account.peerId) {
+        return account.postbox.transaction { transaction -> [EngineForYouItem]? in
+            let entries = fullGramNewsPosts(transaction: transaction, accountId: account.peerId, query: query)
+            return entries.prefix(query == nil ? forYouSnapshotLimit : Int(limit)).map { EngineForYouItem.post($0) }
+        }
+    }
 #if TELEGRAM_NEWS_FEED_API
     let requestDescription = "getForYou(\(query == nil ? "" : "query, ")\(refresh ? "refresh, " : "")limit: \(limit))"
     return requestForYouBatch(query: query, limit: limit, refresh: refresh, request: { request in
@@ -121,6 +127,7 @@ private final class ForYouFeedContextImpl {
 
         let entryId = forYouFeedCacheEntryId()
         self.cacheDisposable.set((account.postbox.transaction { transaction -> CachedForYouFeed? in
+            guard !FullGramLocalNews.active(account.peerId) else { return nil }
             return transaction.retrieveItemCacheEntry(id: entryId)?.get(CachedForYouFeed.self)
         }
         |> deliverOn(queue)).start(next: { [weak self] cached in
@@ -167,8 +174,9 @@ private final class ForYouFeedContextImpl {
                 self.pushState()
                 return
             }
-            let updated = appendingForYouBatch(self.state.items, batch)
-            if forYouPostCount(updated) == forYouPostCount(self.state.items) {
+            let local = FullGramLocalNews.active(self.account.peerId)
+            let updated = local ? batch : appendingForYouBatch(self.state.items, batch)
+            if local || forYouPostCount(updated) == forYouPostCount(self.state.items) {
                 self.state.isExhausted = true
             }
             self.state.items = updated
@@ -199,8 +207,9 @@ private final class ForYouFeedContextImpl {
                 self.pushState()
                 return
             }
-            self.state.items = prependingForYouBatch(self.state.items, batch)
-            self.state.isExhausted = false
+            let local = FullGramLocalNews.active(self.account.peerId)
+            self.state.items = local ? batch : prependingForYouBatch(self.state.items, batch)
+            self.state.isExhausted = local
             self.pushState()
             self.persist()
         }))
@@ -211,6 +220,7 @@ private final class ForYouFeedContextImpl {
     }
 
     private func persist() {
+        guard !FullGramLocalNews.active(self.account.peerId) else { return }
         let cached = CachedForYouFeed(items: forYouSnapshotItems(self.state.items, maxItems: forYouSnapshotLimit))
         let entryId = forYouFeedCacheEntryId()
         let _ = self.account.postbox.transaction({ transaction -> Void in

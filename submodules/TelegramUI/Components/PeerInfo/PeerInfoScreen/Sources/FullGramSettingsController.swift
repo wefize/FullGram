@@ -5496,7 +5496,7 @@ private final class FullGramPanelSettings: UITableViewController {
         ("Быстрые действия", [("enabled","Кнопки в чате"),("ghost","Режим призрака"),("first","В начало чата"),("shield","Скрывать данные на снимках"),("left","Перенести кнопки на левую сторону экрана"),("vertical","Позиция"),("edge","Отступ"),("width","Ширина"),("height","Высота"),("reset","Сбросить размер и положение")], "Позиция по высоте от 0 % вверху до 100 % внизу. Отступ задаёт расстояние от выбранного края. Замок скрывает на снимках имя, статус, аватарку и закреплённое сообщение."),
     ] : [
         ("Кнопки в чате", [("actions","Настроить быстрые действия")], "Включение, выбор кнопок, ширина и высота."),
-        ("Каналы", [("channelBar","Панель в каналах")], "Обычная панель позволяет подписаться и управлять звуком. В режиме «Только подписаться» после подписки панель исчезает."),
+        ("Каналы", [("channelBar","Панель в каналах")], "Новая панель доступна с Premium. С локальным Premium новости собираются из загруженных постов каналов на этом устройстве. Обычная панель позволяет подписаться и управлять звуком. В режиме «Скрыть кнопку под каналом» после подписки панель исчезает."),
         ("Нижняя панель", [("contacts","Скрыть контакты"),("calls","Скрыть звонки"),("news","Скрыть новости"),("labels","Скрыть подписи"),("wide","Широкая панель"),("barWidth","Ширина"),("barHeight","Высота")], "Минимальная ширина зависит от числа вкладок. При высоте меньше 56 подписи скрываются. В широком режиме панель занимает всю доступную ширину."),
         ("Шапка чата", [("back","Скрыть кнопку назад"),("title","Скрыть имя и статус"),("avatar","Скрыть аватарку"),("pin","Скрыть закреплённые сообщения"),("bot","Скрыть бизнес-бота")], "Вернуться к чатам можно свайпом от левого края."),
     ]
@@ -5546,13 +5546,15 @@ private final class FullGramPanelSettings: UITableViewController {
         }
         if id == "left" { content.textProperties.numberOfLines = 3 }
         if id == "channelBar" {
-            let options = ["Новая", "Обычная", "Только подписаться"]
+            let options = ["Новая", "Обычная", "Скрыть кнопку под каналом"]
             let mode = prefs.integer(forKey: k)
             let current = options.indices.contains(mode) ? mode : 0
             let button = UIButton(type: .system)
             button.setTitle(options[current] + " ▾", for: .normal)
             button.sizeToFit()
             button.frame.size = CGSize(width: min(155, button.bounds.width + 8), height: 44)
+            button.titleLabel?.numberOfLines = 2
+            button.titleLabel?.textAlignment = .right
             button.titleLabel?.adjustsFontSizeToFitWidth = true
             button.showsMenuAsPrimaryAction = true
             button.menu = UIMenu(children: options.enumerated().map { index, title in
